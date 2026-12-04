@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
+
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Configurazione del collegamento: leggibile solo da SYSTEM (contiene il token).
+type Configurazione struct {
+	Server   string `json:"server"`
+	Token    string `json:"token"`
+	Figlio   string `json:"figlio"`
+	Telefono string `json:"telefono"`
+}
+
+// Stato persistente del servizio: uso di oggi, programmi visti, ultime regole.
+type Stato struct {
+	Giorno     string            `json:"giorno"`
+	Uso        map[string]int64  `json:"uso"`
+	Nomi       map[string]string `json:"nomi"`
+	AppInviate int               `json:"app_inviate"`
+	Regole     Regole            `json:"regole"`
+	mu         sync.Mutex
+}
+
+func caricaJSON(percorso string, v any) error {
+	b, err := os.ReadFile(percorso)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+// salvaJSON scrive in modo atomico: un file a metà non si legge mai.
+func salvaJSON(percorso string, v any) error {
+	b, err := json.MarshalIndent(v, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := percorso + ".nuovo"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, percorso)
+}
+
+func NuovoStato() *Stato { return &Stato{Uso: map[string]int64{}, Nomi: map[string]string{}} }
+
+// Conta aggiunge secondi al programma p (giorno nuovo: si riparte da zero).
+func (s *Stato) Conta(p, nome string, secondi int64, adesso time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nuovoGiorno(adesso)
+	if p == "" {
+		return
+	}
+	s.Uso[p] += secondi
+	if _, c := s.Nomi[p]; !c {
+		s.Nomi[p] = nome
+	}
+}
+
+func (s *Stato) nuovoGiorno(adesso time.Time) {
+	oggi := adesso.Format("2006-01-02")
+	if s.Giorno != oggi {
+		s.Giorno = oggi
+		s.Uso = map[string]int64{}
+	}
+	if s.Uso == nil {
+		s.Uso = map[string]int64{}
+	}
+	if s.Nomi == nil {
+		s.Nomi = map[string]string{}
+	}
+}
+
+// Fotografia: copia dell'uso di oggi e delle regole valide oggi, per decidere senza blocchi.
+func (s *Stato) Fotografia(adesso time.Time) (map[string]int64, Regole) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nuovoGiorno(adesso)
+	uso := make(map[string]int64, len(s.Uso))
+	for k, v := range s.Uso {
+		uso[k] = v
+	}
+	return uso, s.Regole.Per(s.Giorno)
+}
+
+func (s *Stato) Aggiorna(r Regole) {
+	s.mu.Lock()
+	s.Regole = r
+	s.mu.Unlock()
+}
+
+// DaInviare: uso di oggi (senza i programmi essenziali) ed elenco dei programmi, se è cambiato.
+func (s *Stato) DaInviare() ([]UsoApp, []AppNota) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	uso := []UsoApp{}
+	for p, sec := range s.Uso {
+		if !Essenziali[p] {
+			uso = append(uso, UsoApp{p, s.Nomi[p], sec})
+		}
+	}
+	sort.Slice(uso, func(i, j int) bool { return uso[i].Pacchetto < uso[j].Pacchetto })
+	var app []AppNota
+	if len(s.Nomi) != s.AppInviate {
+		app = []AppNota{}
+		for p, n := range s.Nomi {
+			if !Essenziali[p] {
+				app = append(app, AppNota{p, n})
+			}
+		}
+		sort.Slice(app, func(i, j int) bool { return app[i].Pacchetto < app[j].Pacchetto })
+	}
+	return uso, app
+}
+
+func (s *Stato) AppConfermate(n int) {
+	s.mu.Lock()
+	s.AppInviate = n
+	s.mu.Unlock()
+}
+
+func (s *Stato) Salva(percorso string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return salvaJSON(percorso, s)
+}
+
+// NomeLeggibile: «Chrome» da «chrome.exe», in mancanza della descrizione del file.
+func NomeLeggibile(p string) string {
+	n := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
+	if n == "" {
+		return p
+	}
+	return strings.ToUpper(n[:1]) + n[1:]
+}

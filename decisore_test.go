@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func ore(h, m int) time.Time { return time.Date(2026, 12, 5, h, m, 0, 0, time.Local) }
+func intero(v int) *int      { return &v }
+
+func TestLibero(t *testing.T) {
+	r := Regole{}
+	if m := Valuta("chrome.exe", &r, nil, ore(10, 0)); m != Libero {
+		t.Fatal(m)
+	}
+}
+
+func TestEssenzialiMaiBloccati(t *testing.T) {
+	r := Regole{PausaFino: ore(23, 0).Format(time.RFC3339), AppBloccate: []string{"explorer.exe"}}
+	for _, p := range []string{"explorer.exe", "eduwisp-figlio.exe", "lockapp.exe"} {
+		if m := Valuta(p, &r, nil, ore(10, 0)); m != Libero {
+			t.Fatal(p, m)
+		}
+	}
+	if m := Valuta("chrome.exe", &r, nil, ore(10, 0)); m != Pausa {
+		t.Fatal(m)
+	}
+}
+
+func TestNotteACavalloDellaMezzanotte(t *testing.T) {
+	r := Regole{NotteDalle: "21:30", NotteFino: "07:00"}
+	casi := map[time.Time]Motivo{ore(22, 0): Notte, ore(6, 59): Notte, ore(7, 0): Libero, ore(21, 29): Libero}
+	for quando, atteso := range casi {
+		if m := Valuta("chrome.exe", &r, nil, quando); m != atteso {
+			t.Fatal(quando, m)
+		}
+	}
+	if Generale(&r, nil, ore(23, 0)) != Notte {
+		t.Fatal("notte generale")
+	}
+}
+
+func TestLimitiEdExtra(t *testing.T) {
+	r := Regole{LimiteGiornaliero: intero(60), LimitiApp: map[string]int{"gioco.exe": 30}}
+	uso := map[string]int64{"gioco.exe": 30 * 60}
+	if m := Valuta("gioco.exe", &r, uso, ore(10, 0)); m != LimiteApp {
+		t.Fatal(m)
+	}
+	if m := Valuta("word.exe", &r, uso, ore(10, 0)); m != Libero {
+		t.Fatal(m)
+	}
+	// 15 minuti in più solo per il gioco: non consumano il tempo degli altri programmi.
+	r.TempoExtraApp = map[string][]ExtraApp{"gioco.exe": {{Da: 1800, Minuti: 15}}}
+	if m := Valuta("gioco.exe", &r, uso, ore(10, 0)); m != Libero {
+		t.Fatal(m)
+	}
+	uso["word.exe"] = 60 * 60
+	if m := Generale(&r, uso, ore(10, 0)); m != LimiteGiornaliero {
+		t.Fatal(m)
+	}
+	// L'uso sugli altri dispositivi conta per il limite complessivo.
+	r2 := Regole{LimiteGiornaliero: intero(60), UsoAltri: map[string]int64{"org.app": 3600}}
+	if m := Generale(&r2, nil, ore(10, 0)); m != LimiteGiornaliero {
+		t.Fatal(m)
+	}
+	r2.LimiteGiornaliero, r2.LimiteDispositivo = nil, intero(10)
+	if v, ok := Rimanenti(map[string]int64{"word.exe": 300}, &r2); !ok || v != 300 {
+		t.Fatal(v, ok)
+	}
+}
+
+func TestNuoveESoloScelte(t *testing.T) {
+	approvate := []string{"word.exe"}
+	r := Regole{AppApprovate: &approvate}
+	if Valuta("nuovo.exe", &r, nil, ore(10, 0)) != Nuova || Valuta("word.exe", &r, nil, ore(10, 0)) != Libero {
+		t.Fatal("approvazione")
+	}
+	r = Regole{SoloScelte: true, AppScelte: []string{"word.exe"}, LimitiApp: map[string]int{"gioco.exe": 10}}
+	if Valuta("altro.exe", &r, nil, ore(10, 0)) != Bloccata || Valuta("gioco.exe", &r, nil, ore(10, 0)) != Libero {
+		t.Fatal("solo scelte")
+	}
+}
+
+func TestProgrammaERegole(t *testing.T) {
+	if Programma(`C:\Program Files\Google\Chrome\Application\Chrome.EXE`) != "chrome.exe" {
+		t.Fatal("nome")
+	}
+	r, err := leggiRegole([]byte(`{"versione":3,"limite_giornaliero":null,"app_approvate":null,"giorno":"2026-12-04","tempo_extra_oggi":10}`))
+	if err != nil || r.Versione != 3 || r.LimiteGiornaliero != nil || r.AppApprovate != nil {
+		t.Fatal(err, r)
+	}
+	if r.Per("2026-12-05").TempoExtraOggi != 0 || r.Per("2026-12-04").TempoExtraOggi != 10 {
+		t.Fatal("giorno")
+	}
+	if !r.Protetta() {
+		t.Fatal("protetta")
+	}
+}

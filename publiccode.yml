@@ -1,0 +1,54 @@
+# publiccode.yml — metadati per il catalogo Developers Italia / metadata for the Developers Italia catalogue
+publiccodeYmlVersion: "0"
+
+name: eduwisp-family-windows
+url: "https://github.com/EduWISP/eduwisp-family-windows"
+landingURL: "https://eduwisp.org/docs/"
+platforms:
+  - windows
+  - linux
+
+categories:
+  - it-management
+
+developmentStatus: concept
+softwareType: "standalone/desktop"
+
+intendedAudience:
+  scope:
+    - education
+  countries:
+    - IT
+
+description:
+  it:
+    shortDescription: "EduWISP — Controllo familiare per Windows"
+    longDescription: "Controllo familiare di EduWISP sul computer Windows del figlio. Fa parte di EduWISP, piattaforma open source e gratuita per la gestione dei dispositivi digitali di proprietà delle scuole, con MDM, gestione scolastica, Family Control e prevenzione del cyberbullismo. Il progetto è in fase di progettazione e rispetta come vincolo bloccante il GDPR e la normativa italiana su privacy e minori. Documentazione: https://eduwisp.org/docs/"
+    documentation: "https://eduwisp.org/docs/"
+    features:
+      - "Servizio protetto e regole del genitore su Windows"
+  en:
+    shortDescription: "EduWISP — Controllo familiare per Windows"
+    longDescription: "EduWISP family control on the child's Windows computer. Part of EduWISP, a free and open-source platform to manage school-owned digital devices, with MDM, school management, family control and cyberbullying prevention. The project is in the design phase and treats GDPR and Italian law on privacy and minors as a blocking constraint. Documentation: https://eduwisp.org/docs/en/"
+    documentation: "https://eduwisp.org/docs/en/"
+    features:
+      - "Protected service and parent rules on Windows"
+
+legal:
+  license: AGPL-3.0-or-later
+  mainCopyrightOwner: Michele Salerno
+
+organisation:
+  name: EduWISP
+  uri: "https://github.com/EduWISP"
+
+maintenance:
+  type: community
+  contacts:
+    - name: Michele Salerno
+
+localisation:
+  localisationReady: true
+  availableLanguages:
+    - it
+    - en

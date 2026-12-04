@@ -1,0 +1,55 @@
+<p align="center"><img src="https://raw.githubusercontent.com/EduWISP/.github/main/branding/eduwisp-mark.svg" alt="EduWISP" height="72"></p>
+
+# eduwisp-family-windows
+
+**EduWISP Controllo familiare per Windows** · *Family control for Windows*
+
+Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/decisioni/0024-controllo-familiare-completo/)) sul **computer Windows** del figlio: le stesse regole del telefono (tempo al giorno, pausa, notte, app bloccate, tempo extra), decise dal genitore nell'app EduWISP Genitore.
+
+> 🧪 **Versione alpha, non per la produzione.** Solo dati di esempio.
+
+🇬🇧 *Brings EduWISP family control to the child's Windows computer: same rules as the phone, set by the parent. **Alpha, not for production.***
+
+## Com'è fatta / How it works
+
+- Un solo programma, `eduwisp-figlio.exe`, scritto in Go con la **sola libreria standard**: nessuna dipendenza esterna da verificare.
+- **Servizio di Windows** (come `SYSTEM`) che tiene il conto del tempo, chiede le regole al server e le applica. Il permesso del servizio (SDDL) è ristretto: nemmeno un amministratore può fermarlo, modificarlo o cancellarlo senza il consenso del genitore. Windows lo riavvia se il processo cade e resta attivo anche in modalità provvisoria.
+- **Agente** nella sessione di chi usa il PC: dice al servizio quale programma è in primo piano e da quanto il figlio non tocca nulla. Se viene chiuso, il servizio lo riavvia.
+- Le app vietate si chiudono con un messaggio. Pausa, notte e tempo finito riportano alla schermata di accesso, con la proposta di chiedere **15 minuti in più** al genitore.
+- **Disinstallazione solo con il consenso del genitore:** `eduwisp-figlio disinstalla` lo chiede al server; finché il genitore non conferma nell'app EduWISP Genitore, non si toglie nulla. Vale anche se l'utente è amministratore.
+- **Trasparente:** nessun processo nascosto, nessuna iniezione in altri programmi, voce chiara in «App installate». Niente trucchi da malware (nessun processo «critico»): così gli antivirus non lo segnalano.
+
+La posizione non viene raccolta su computer. I dati sono cifrati dal server come per il telefono; qui si conservano solo il token del collegamento (leggibile solo da `SYSTEM`) e il conto del tempo di oggi.
+
+## Installare / Install
+
+Il genitore trova il codice nell'app **EduWISP Genitore**: Controllo familiare → il figlio → «Collega un dispositivo». Poi, sul computer, come amministratore:
+
+```
+eduwisp-figlio installa https://family.example.org CODICE
+```
+
+## Costruire / Build
+
+Dal codice, su qualsiasi sistema con Go ≥ 1.24:
+
+```bash
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio.exe .
+go test ./...
+```
+
+## Com'è organizzato / Layout
+
+| File | Contenuto |
+|---|---|
+| `decisore.go` | Decide se un programma si può usare adesso (uguale all'app Android); con test |
+| `regole.go` | Regole ricevute dal server |
+| `api.go` | Client di `/api/family/v1/telefono/…` |
+| `conteggio.go` | Tempo di oggi, giorno nuovo, stato su disco |
+| `win.go` | Chiamate dirette a Windows (servizio, sessioni, canale) |
+| `servizio.go` | Il servizio e l'agente |
+| `installa.go` | Installazione e disinstalazione con consenso |
+
+## Licenza / License
+
+**AGPL-3.0-or-later**, con termini aggiuntivi (sezione 7): vedi [LICENSE](LICENSE) e [NOTICE.md](NOTICE.md). I contributi richiedono il DCO (`git commit -s`).
