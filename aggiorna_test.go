@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package main
+
+import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"testing"
+)
+
+func TestConfrontoVersioni(t *testing.T) {
+	piu := [][2]string{{"0.2.0", "0.1.0"}, {"0.1.1", "0.1.0"}, {"0.1.0", "0.1.0-alpha.1"},
+		{"0.1.0-alpha.2", "0.1.0-alpha.1"}, {"v0.1.0", "0.0.9"}, {"1.0.0", "0.9.9"}}
+	for _, c := range piu {
+		if !PiuRecente(c[0], c[1]) {
+			t.Errorf("%s dovrebbe essere piu recente di %s", c[0], c[1])
+		}
+		if PiuRecente(c[1], c[0]) {
+			t.Errorf("%s NON dovrebbe essere piu recente di %s", c[1], c[0])
+		}
+	}
+	if PiuRecente("0.1.0", "0.1.0") {
+		t.Error("una versione non e piu recente di se stessa")
+	}
+}
+
+// La chiave pubblica nell'app deve corrispondere alla chiave di firma del vault: una firma
+// prodotta con la chiave privata (vault_update_ed25519_key) su una stringa nota si verifica qui.
+func TestChiavePubblicaCorrisponde(t *testing.T) {
+	pub, err := chiavePubblica()
+	if err != nil {
+		t.Fatal(err)
+	}
+	firma, _ := base64.StdEncoding.DecodeString(
+		"JCiPb+j2E6ttXZJBLsZer1LvfJm7SDvdUaDK08DFc7qJ5OfgS3Vu4NnJl/N/mXf6rEHWHCy5P4pSmJaUCCr+Dg==")
+	if !ed25519.Verify(pub, []byte("prova-firma-eduwisp"), firma) {
+		t.Fatal("la chiave pubblica nell'app NON corrisponde alla chiave di firma del vault")
+	}
+	// Un contenuto diverso non deve verificarsi con la stessa firma.
+	if ed25519.Verify(pub, []byte("prova-firma-eduwisX"), firma) {
+		t.Fatal("una firma non deve valere per un contenuto diverso")
+	}
+}

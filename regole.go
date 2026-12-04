@@ -39,6 +39,8 @@ type Regole struct {
 	PausaFino           string                `json:"pausa_fino"`
 	Maggiorenne         bool                  `json:"maggiorenne"`
 	RimozioneConsentita bool                  `json:"rimozione_consentita"`
+	// Versione che il genitore ha autorizzato a installare (ADR-0034); vuota = niente da installare.
+	AggiornamentoAutorizzato string `json:"aggiornamento_autorizzato"`
 }
 
 // Protetta: le protezioni contro la disinstallazione valgono per i minorenni non «liberati».

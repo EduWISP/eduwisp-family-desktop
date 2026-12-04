@@ -10,6 +10,19 @@ import (
 	"os"
 )
 
+// console: stdin è un vero terminale (la persona ha aperto il programma), non una pipe o un servizio.
+func console() bool {
+	fi, err := os.Stdin.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+func pausa() {
+	if console() {
+		fmt.Println("Premi Invio per chiudere.")
+		fmt.Scanln()
+	}
+}
+
 const uso = `EduWISP Controllo familiare per Windows
 
   eduwisp-figlio installa [SERVER] [CODICE]   collega il computer e installa il servizio (amministratore)
@@ -43,12 +56,10 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Errore:", err)
-		fmt.Println("Premi Invio per chiudere.")
-		fmt.Scanln()
+		pausa()
 		os.Exit(1)
 	}
 	if comando == "installa" || comando == "disinstalla" {
-		fmt.Println("Premi Invio per chiudere.")
-		fmt.Scanln()
+		pausa()
 	}
 }

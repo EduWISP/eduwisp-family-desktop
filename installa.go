@@ -111,9 +111,11 @@ func Installa(server, codice string) error {
 		return err
 	}
 	passi := [][]string{
-		// Dati (con il token): solo SYSTEM. Programma: tutti leggono, solo SYSTEM modifica.
-		{"icacls", CartellaDati(), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "/T", "/C", "/Q"},
-		{"icacls", CartellaProgramma(), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)RX", "*S-1-5-32-545:(OI)(CI)RX", "/T", "/C", "/Q"},
+		// Dati (con il token): solo SYSTEM. Prima la cartella con un permesso ereditabile,
+		// poi i file che ci sono già ereditano (i flag (OI)(CI) valgono solo sulle cartelle).
+		{"icacls", CartellaDati(), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "/C", "/Q"},
+		{"icacls", CartellaDati() + `\*`, "/reset", "/T", "/C", "/Q"},
+		// Il programma tiene i permessi normali di Programmi (SYSTEM e amministratori pieni, utenti lettura).
 		{"sc.exe", "create", NomeServizio, "binPath=", `"` + destinazione + `" servizio`, "start=", "auto", "DisplayName=", "EduWISP Controllo familiare"},
 		{"sc.exe", "description", NomeServizio, "Controllo familiare EduWISP: regole del genitore su questo computer. Si toglie solo con il suo consenso."},
 		{"sc.exe", "failure", NomeServizio, "reset=", "0", "actions=", "restart/2000/restart/2000/restart/2000"},
