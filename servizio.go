@@ -47,6 +47,8 @@ type servizio struct {
 	pronto  bool
 	rimuovi bool
 	aggDisp *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
+	// Ultimo controllo dell'account di chi usa il PC: nil finché non c'è stato nessuno.
+	accountStandard *bool
 }
 
 func registro() {
@@ -185,11 +187,24 @@ func (s *servizio) controllaAggiornamenti() {
 
 // protezioni: il servizio risponde; l'agente c'è se nessuno è davanti al PC o se si è fatto sentire.
 func (s *servizio) protezioni() map[string]bool {
+	sess := SessioneConsole()
+	// Un amministratore può creare account e fermare il controllo: il genitore riceve un avviso.
+	if sess != nessunaSessione && SessioneAttiva(sess) {
+		if admin, err := AmministratoreNellaSessione(sess); err == nil {
+			standard := !admin
+			s.mu.Lock()
+			s.accountStandard = &standard
+			s.mu.Unlock()
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sess := SessioneConsole()
 	agente := sess == nessunaSessione || !SessioneAttiva(sess) || time.Since(s.ultima) < 30*time.Second
-	return map[string]bool{"service": true, "agent": agente}
+	p := map[string]bool{"service": true, "agent": agente}
+	if s.accountStandard != nil {
+		p["standard_account"] = *s.accountStandard
+	}
+	return p
 }
 
 // conta: due secondi al programma in primo piano, se il figlio sta usando il PC.

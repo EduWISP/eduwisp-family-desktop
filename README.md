@@ -16,6 +16,7 @@ Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/dec
 - **Servizio di Windows** (come `SYSTEM`) che tiene il conto del tempo, chiede le regole al server e le applica. Il permesso del servizio (SDDL) è ristretto: nemmeno un amministratore può fermarlo, modificarlo o cancellarlo senza il consenso del genitore. Windows lo riavvia se il processo cade e resta attivo anche in modalità provvisoria.
 - **Agente** nella sessione di chi usa il PC: dice al servizio quale programma è in primo piano e da quanto il figlio non tocca nulla. Se viene chiuso, il servizio lo riavvia.
 - Le app vietate si chiudono con un messaggio. Pausa, notte e tempo finito riportano alla schermata di accesso, con la proposta di chiedere **15 minuti in più** al genitore.
+- **Vale per ogni account:** le regole si applicano a chiunque sia seduto davanti al PC, anche con un account creato dopo. L'account del figlio deve essere **Utente standard**: se chi usa il PC è amministratore, il genitore riceve un avviso, perché un amministratore può prendersi i permessi del servizio e aggirarlo. L'account amministratore lo tiene il genitore.
 - **Disinstallazione solo con il consenso del genitore:** `eduwisp-figlio disinstalla` lo chiede al server; finché il genitore non conferma nell'app EduWISP Genitore, non si toglie nulla. Vale anche se l'utente è amministratore.
 - **Trasparente:** nessun processo nascosto, nessuna iniezione in altri programmi, voce chiara in «App installate». Niente trucchi da malware (nessun processo «critico»): così gli antivirus non lo segnalano.
 
