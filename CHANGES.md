@@ -2,6 +2,9 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.0-alpha.4
+
+- Corretto: gli aggiornamenti automatici non trovavano mai le nuove versioni (GitHub rispondeva 415 alla richiesta dell'elenco). Chi ha la alpha.1, 2 o 3 aggiorna una volta a mano. / *Fixed: automatic updates never found new versions (HTTP 415 from GitHub). Versions alpha.1–3 need one manual update.*
 - Icona accanto all'orologio con il tempo che resta (avvisi a 10 e 5 minuti) e una finestra per chiedere al genitore minuti in più o lo sblocco di un programma, per esempio Steam. / *Tray icon with remaining time and a window to ask for extra minutes or to unlock a program.*
 
 ### 0.1.0-alpha.3

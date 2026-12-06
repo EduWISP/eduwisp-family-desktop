@@ -4,6 +4,10 @@ package main
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"testing"
 )
 
@@ -38,5 +42,24 @@ func TestChiavePubblicaCorrisponde(t *testing.T) {
 	// Un contenuto diverso non deve verificarsi con la stessa firma.
 	if ed25519.Verify(pub, []byte("prova-firma-eduwisX"), firma) {
 		t.Fatal("una firma non deve valere per un contenuto diverso")
+	}
+}
+
+// Come l'API di GitHub: l'elenco solo in JSON (con application/octet-stream risponde 415).
+func TestControllaChiedeLElencoInJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a := r.Header.Get("Accept"); a != "application/vnd.github+json" {
+			http.Error(w, "Unsupported 'Accept' header", http.StatusUnsupportedMediaType)
+			return
+		}
+		fmt.Fprint(w, `[{"tag_name":"v0.0.1","assets":[]}]`)
+	}))
+	defer srv.Close()
+	prima := urlReleases
+	urlReleases = srv.URL
+	defer func() { urlReleases = prima }()
+	agg, err := Controlla(filepath.Join(t.TempDir(), "nuovo.exe"))
+	if err != nil || agg != nil {
+		t.Fatalf("Controlla: %v %v", agg, err)
 	}
 }
