@@ -117,6 +117,44 @@ func scarica(client *http.Client, url, accept string, limite int64) ([]byte, err
 
 // Controlla cerca su GitHub una versione piu recente, la scarica e ne verifica la firma.
 // Restituisce nil, nil se non c'e niente di nuovo (non e un errore).
+// VerificaFile: il programma [exe] (per esempio scaricato a mano) è una release EduWISP più recente
+// di questa, con la firma giusta? Restituisce la sua versione. Il file non viene mai eseguito:
+// si confronta con la firma di ogni release nuova finché una corrisponde.
+func VerificaFile(exe []byte) (string, error) {
+	pub, err := chiavePubblica()
+	if err != nil {
+		return "", err
+	}
+	client := &http.Client{Timeout: 60 * time.Second}
+	dati, err := scarica(client, urlReleases, acceptElenco, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	var releases []releaseGitHub
+	if err := json.Unmarshal(dati, &releases); err != nil {
+		return "", err
+	}
+	for _, r := range releases {
+		if r.Draft || !PiuRecente(r.Tag, Versione) {
+			continue
+		}
+		for _, a := range r.Assets {
+			if a.Name != "eduwisp-figlio.exe.ed25519" {
+				continue
+			}
+			firmaTxt, err := scarica(client, a.URL, acceptFile, 1024)
+			if err != nil {
+				return "", err
+			}
+			firma, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(firmaTxt)))
+			if err == nil && ed25519.Verify(pub, exe, firma) {
+				return strings.TrimPrefix(strings.TrimSpace(r.Tag), "v"), nil
+			}
+		}
+	}
+	return "", fmt.Errorf("questo file non è una versione di EduWISP più recente di %s con la firma valida", Versione)
+}
+
 func Controlla(destinazione string) (*Aggiornamento, error) {
 	pub, err := chiavePubblica()
 	if err != nil {

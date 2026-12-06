@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- Aggiornamento a mano: `eduwisp-figlio aggiorna [FILE]` (o rilanciare l'installazione) non sostituisce nulla da solo; il servizio verifica la firma con le release pubblicate e il programma si installa solo dopo «Autorizza» nell'app Genitore, con PIN o impronta. / *Manual update: signature checked, installed only after parent authorization with PIN or fingerprint.*
+
 ### 0.1.0-alpha.4
 
 - Corretto: gli aggiornamenti automatici non trovavano mai le nuove versioni (GitHub rispondeva 415 alla richiesta dell'elenco). Chi ha la alpha.1, 2 o 3 aggiorna una volta a mano. / *Fixed: automatic updates never found new versions (HTTP 415 from GitHub). Versions alpha.1–3 need one manual update.*

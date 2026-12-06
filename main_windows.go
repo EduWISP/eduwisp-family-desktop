@@ -26,6 +26,7 @@ func pausa() {
 const uso = `EduWISP Controllo familiare per Windows
 
   eduwisp-figlio installa [SERVER] [CODICE]   collega il computer e installa il servizio (amministratore)
+  eduwisp-figlio aggiorna [FILE]              propone una versione nuova; si installa dopo «Autorizza» nell'app Genitore
   eduwisp-figlio disinstalla                  toglie tutto, solo con il consenso del genitore (amministratore)
 `
 
@@ -49,6 +50,13 @@ func main() {
 			codice = os.Args[3]
 		}
 		err = Installa(server, codice)
+	case "aggiorna":
+		file := ""
+		if len(os.Args) > 2 {
+			file = os.Args[2]
+		}
+		err = AggiornaAMano(file)
+		pausa()
 	case "disinstalla":
 		err = Disinstalla()
 	default:

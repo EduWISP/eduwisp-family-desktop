@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -22,11 +23,13 @@ import (
 
 // Segnalazione dell'agente: quale processo è in primo piano e da quanto il figlio non tocca nulla.
 type Segnalazione struct {
-	Tipo     string `json:"tipo"` // "uso", "rimozione", "riepilogo" oppure "chiedi"
+	Tipo     string `json:"tipo"` // "uso", "rimozione", "riepilogo", "chiedi" oppure "aggiorna"
 	Pid      uint32 `json:"pid"`
 	Inattivo uint32 `json:"inattivo"`
 	// Solo per "chiedi": la richiesta fatta dalla finestra dell'icona.
 	Richiesta *Richiesta `json:"richiesta,omitempty"`
+	// Solo per "aggiorna": il programma nuovo scaricato a mano.
+	File string `json:"file,omitempty"`
 }
 
 type Risposta struct {
@@ -372,9 +375,7 @@ func (s *servizio) cliente(h syscall.Handle) {
 	defer ChiudiCanale(h)
 	pid := ClienteDelCanale(h)
 	percorso, err := PercorsoDi(pid)
-	if err != nil || !strings.EqualFold(percorso, s.exe) {
-		return
-	}
+	nostro := err == nil && strings.EqualFold(percorso, s.exe)
 	sess, _ := SessioneDi(pid)
 	f := os.NewFile(uintptr(h), "canale")
 	riga, err := bufio.NewReaderSize(f, 4096).ReadString('\n')
@@ -383,6 +384,11 @@ func (s *servizio) cliente(h syscall.Handle) {
 	}
 	var m Segnalazione
 	if json.Unmarshal([]byte(riga), &m) != nil {
+		return
+	}
+	// Un altro programma (il nuovo eseguibile lanciato a mano) può solo proporre un aggiornamento,
+	// che si installa dopo la verifica della firma e l'autorizzazione del genitore.
+	if !nostro && m.Tipo != "aggiorna" {
 		return
 	}
 	risposta := Risposta{Ok: true}
@@ -404,9 +410,71 @@ func (s *servizio) cliente(h syscall.Handle) {
 		risposta.Riepilogo = &rp
 	case "chiedi":
 		risposta = s.chiedi(m.Richiesta)
+	case "aggiorna":
+		risposta = s.aggiornaAMano(m.File)
 	}
 	b, _ := json.Marshal(risposta)
 	_, _ = f.Write(append(b, '\n'))
+}
+
+// aggiornaAMano: qualcuno ha lanciato a mano una versione nuova. Si installa come gli aggiornamenti
+// automatici: firma verificata e poi solo dopo «Autorizza» (con PIN o impronta) nell'app Genitore.
+func (s *servizio) aggiornaAMano(file string) Risposta {
+	if s.conf.Token == "" {
+		return Risposta{Messaggio: "Questo computer non è collegato a un genitore."}
+	}
+	if file == "" || !strings.EqualFold(filepath.Ext(file), ".exe") {
+		return Risposta{Messaggio: "File non valido."}
+	}
+	if !s.avvisa("aggiorna-a-mano", 30*time.Second) {
+		return Risposta{Messaggio: "Aspetta qualche secondo prima di riprovare."}
+	}
+	in, err := os.Open(file)
+	if err != nil {
+		return Risposta{Messaggio: "Non riesco a leggere il file: " + err.Error()}
+	}
+	dati, err := io.ReadAll(io.LimitReader(in, 64<<20))
+	in.Close()
+	if err != nil {
+		return Risposta{Messaggio: "Non riesco a leggere il file: " + err.Error()}
+	}
+	versione, err := VerificaFile(dati)
+	if err != nil {
+		log.Printf("aggiornamento a mano rifiutato: %v", err)
+		return Risposta{Messaggio: err.Error()}
+	}
+	nuovo := CartellaProgramma() + `\eduwisp-figlio.exe.nuovo`
+	if err := os.WriteFile(nuovo, dati, 0o755); err != nil {
+		return Risposta{Messaggio: "Non riesco a preparare l'aggiornamento: " + err.Error()}
+	}
+	log.Printf("aggiornamento a mano %s verificato, in attesa del genitore", versione)
+	s.mu.Lock()
+	s.aggDisp = &Aggiornamento{Versione: versione, File: nuovo}
+	s.mu.Unlock()
+	go s.invia()
+	return Risposta{Ok: true, Messaggio: "Versione " + versione + " verificata. Si installa quando il genitore tocca «Autorizza» nell'app EduWISP Genitore (con PIN o impronta)."}
+}
+
+// AggiornaAMano: comando «eduwisp-figlio aggiorna [FILE]», anche senza essere amministratore.
+func AggiornaAMano(file string) error {
+	if file == "" {
+		var err error
+		if file, err = os.Executable(); err != nil {
+			return err
+		}
+	}
+	if a, err := filepath.Abs(file); err == nil {
+		file = a
+	}
+	r, err := parla(Segnalazione{Tipo: "aggiorna", File: file})
+	if err != nil {
+		return err
+	}
+	if !r.Ok {
+		return errors.New(r.Messaggio)
+	}
+	fmt.Println(r.Messaggio)
+	return nil
 }
 
 // chiedi: il figlio chiede dalla finestra dell'icona minuti in più, per il PC o per un programma.

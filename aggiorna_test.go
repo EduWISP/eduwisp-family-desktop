@@ -63,3 +63,22 @@ func TestControllaChiedeLElencoInJSON(t *testing.T) {
 		t.Fatalf("Controlla: %v %v", agg, err)
 	}
 }
+
+// Un file qualsiasi (non firmato con la chiave EduWISP) non diventa mai un aggiornamento.
+func TestVerificaFileRifiutaUnFileNonFirmato(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/firma" {
+			fmt.Fprint(w, base64.StdEncoding.EncodeToString(make([]byte, 64)))
+			return
+		}
+		fmt.Fprintf(w, `[{"tag_name":"v9.0.0","assets":[{"name":"eduwisp-figlio.exe.ed25519","browser_download_url":"%s/firma"}]}]`, srv.URL)
+	}))
+	defer srv.Close()
+	prima := urlReleases
+	urlReleases = srv.URL
+	defer func() { urlReleases = prima }()
+	if v, err := VerificaFile([]byte("MZ programma qualsiasi")); err == nil {
+		t.Fatalf("accettato come %s", v)
+	}
+}

@@ -77,6 +77,11 @@ func copiaFile(da, a string) error {
 
 // Installa: collega il PC al figlio con il codice dato dal genitore e installa il servizio protetto.
 func Installa(server, codice string) error {
+	// Già installato: questo programma diventa una proposta di aggiornamento per il genitore.
+	if esegui("sc.exe", "query", NomeServizio) == nil {
+		fmt.Println("EduWISP è già installato: propongo questa versione come aggiornamento.")
+		return AggiornaAMano("")
+	}
 	if esegui("net", "session") != nil {
 		return fmt.Errorf("serve un amministratore: apri il Prompt dei comandi con «Esegui come amministratore»")
 	}
