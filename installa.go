@@ -120,6 +120,10 @@ func Installa(server, codice string) error {
 		{"sc.exe", "description", NomeServizio, "Controllo familiare EduWISP: regole del genitore su questo computer. Si toglie solo con il suo consenso."},
 		{"sc.exe", "failure", NomeServizio, "reset=", "0", "actions=", "restart/2000/restart/2000/restart/2000"},
 		{"sc.exe", "failureflag", NomeServizio, "1"},
+		// Avvia il servizio PRIMA di applicare la protezione: dopo lo sdset
+		// nemmeno l'amministratore che sta installando può più avviarlo
+		// (solo SYSTEM, che lo fa comunque all'avvio di Windows).
+		{"sc.exe", "start", NomeServizio},
 		{"sc.exe", "sdset", NomeServizio, SicurezzaServizio},
 		{"reg", "add", ChiaveDisinstalla, "/v", "DisplayName", "/t", "REG_SZ", "/d", "EduWISP Controllo familiare", "/f"},
 		{"reg", "add", ChiaveDisinstalla, "/v", "Publisher", "/t", "REG_SZ", "/d", "EduWISP", "/f"},
@@ -127,7 +131,6 @@ func Installa(server, codice string) error {
 		{"reg", "add", ChiaveDisinstalla, "/v", "UninstallString", "/t", "REG_SZ", "/d", `"` + destinazione + `" disinstalla`, "/f"},
 		{"reg", "add", ChiaveDisinstalla, "/v", "NoModify", "/t", "REG_DWORD", "/d", "1", "/f"},
 		{"reg", "add", ChiaveDisinstalla, "/v", "NoRepair", "/t", "REG_DWORD", "/d", "1", "/f"},
-		{"sc.exe", "start", NomeServizio},
 	}
 	for _, p := range passi {
 		if err := esegui(p[0], p[1:]...); err != nil {
