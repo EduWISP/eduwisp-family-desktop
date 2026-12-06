@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- Icona accanto all'orologio con il tempo che resta (avvisi a 10 e 5 minuti) e una finestra per chiedere al genitore minuti in più o lo sblocco di un programma, per esempio Steam. / *Tray icon with remaining time and a window to ask for extra minutes or to unlock a program.*
+
 ### 0.1.0-alpha.3
 
 - Spegnimento del PC chiesto dal genitore: avviso a chi lo usa con l'ora e i minuti che mancano per salvare, di nuovo un minuto prima, poi spegnimento; alla riaccensione non si rispegne. / *Parent-requested shutdown with on-screen warnings to save work.*

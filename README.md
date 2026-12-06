@@ -16,6 +16,7 @@ Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/dec
 - **Servizio di Windows** (come `SYSTEM`) che tiene il conto del tempo, chiede le regole al server e le applica. Il permesso del servizio (SDDL) è ristretto: nemmeno un amministratore può fermarlo, modificarlo o cancellarlo senza il consenso del genitore. Windows lo riavvia se il processo cade e resta attivo anche in modalità provvisoria.
 - **Agente** nella sessione di chi usa il PC: dice al servizio quale programma è in primo piano e da quanto il figlio non tocca nulla. Se viene chiuso, il servizio lo riavvia.
 - Le app vietate si chiudono con un messaggio. Pausa, notte e tempo finito riportano alla schermata di accesso, con la proposta di chiedere **15 minuti in più** al genitore.
+- **Icona accanto all'orologio:** mostra il tempo che resta e avvisa a 10 e 5 minuti dalla fine. Un clic apre una piccola finestra (in Edge, modalità app) con il tempo di oggi, i programmi usati e i loro limiti: da lì il figlio chiede **minuti in più** per il PC o lo **sblocco di un programma** (per esempio Steam), con un motivo. Il genitore risponde dall'app EduWISP Genitore. La finestra è servita dall'agente solo su `127.0.0.1` con un token casuale; non decide nulla, le regole restano nel servizio. Mentre è in primo piano non conta come uso e non viene chiusa.
 - **Spegnimento a distanza:** dall'app Genitore si fa spegnere il PC con un preavviso da 1 a 30 minuti; chi lo usa riceve un avviso per salvare (e un altro un minuto prima), poi Windows si spegne.
 - **Vale per ogni account:** le regole si applicano a chiunque sia seduto davanti al PC, anche con un account creato dopo. L'account del figlio deve essere **Utente standard**: se chi usa il PC è amministratore, il genitore riceve un avviso, perché un amministratore può prendersi i permessi del servizio e aggirarlo. L'account amministratore lo tiene il genitore.
 - **Disinstallazione solo con il consenso del genitore:** `eduwisp-figlio disinstalla` lo chiede al server; finché il genitore non conferma nell'app EduWISP Genitore, non si toglie nulla. Vale anche se l'utente è amministratore.
@@ -50,6 +51,9 @@ go test ./...
 | `conteggio.go` | Tempo di oggi, giorno nuovo, stato su disco |
 | `win.go` | Chiamate dirette a Windows (servizio, sessioni, canale) |
 | `servizio.go` | Il servizio e l'agente |
+| `icona_windows.go` | Icona accanto all'orologio e apertura della finestra |
+| `finestra.go`, `risorse/finestra.html` | La finestra per chiedere tempo o un programma |
+| `riepilogo.go` | Tempo e programmi di oggi mostrati nella finestra; con test |
 | `installa.go` | Installazione e disinstalazione con consenso |
 
 ## Licenza / License

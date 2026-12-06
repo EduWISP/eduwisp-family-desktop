@@ -85,6 +85,17 @@ func (s *Stato) nuovoGiorno(adesso time.Time) {
 }
 
 // Fotografia: copia dell'uso di oggi e delle regole valide oggi, per decidere senza blocchi.
+// NomiNoti: copia dei nomi leggibili dei programmi visti su questo PC.
+func (s *Stato) NomiNoti() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := make(map[string]string, len(s.Nomi))
+	for k, v := range s.Nomi {
+		n[k] = v
+	}
+	return n
+}
+
 func (s *Stato) Fotografia(adesso time.Time) (map[string]int64, Regole) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

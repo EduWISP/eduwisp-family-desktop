@@ -156,8 +156,13 @@ func (a *Api) Stato(uso []UsoApp, protezioni map[string]bool, app []AppNota, agg
 	return r, err
 }
 
-func (a *Api) TempoExtra(minuti int, nota string) error {
-	return a.chiama("POST", "tempo-extra", map[string]any{"minuti": minuti, "nota": nota}, nil)
+// TempoExtra chiede minuti in più al genitore: per tutto il PC, o per un programma se c'è [pacchetto].
+func (a *Api) TempoExtra(minuti int, nota, pacchetto, nome string) error {
+	corpo := map[string]any{"minuti": minuti, "nota": nota}
+	if pacchetto != "" {
+		corpo["pacchetto"], corpo["nome"] = pacchetto, nome
+	}
+	return a.chiama("POST", "tempo-extra", corpo, nil)
 }
 
 func (a *Api) ChiediRimozione() (Regole, error) {

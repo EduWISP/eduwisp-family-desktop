@@ -22,14 +22,17 @@ import (
 
 // Segnalazione dell'agente: quale processo è in primo piano e da quanto il figlio non tocca nulla.
 type Segnalazione struct {
-	Tipo     string `json:"tipo"` // "uso" oppure "rimozione"
+	Tipo     string `json:"tipo"` // "uso", "rimozione", "riepilogo" oppure "chiedi"
 	Pid      uint32 `json:"pid"`
 	Inattivo uint32 `json:"inattivo"`
+	// Solo per "chiedi": la richiesta fatta dalla finestra dell'icona.
+	Richiesta *Richiesta `json:"richiesta,omitempty"`
 }
 
 type Risposta struct {
-	Ok        bool   `json:"ok"`
-	Messaggio string `json:"messaggio,omitempty"`
+	Ok        bool       `json:"ok"`
+	Messaggio string     `json:"messaggio,omitempty"`
+	Riepilogo *Riepilogo `json:"riepilogo,omitempty"`
 }
 
 type servizio struct {
@@ -316,7 +319,7 @@ func (s *servizio) applica(adesso time.Time) {
 func (s *servizio) fermaTutto(sess uint32, m Motivo) {
 	if (m == LimiteGiornaliero || m == LimiteDispositivo) && s.conf.Token != "" && s.avvisa("extra", 10*time.Minute) {
 		if Messaggio(sess, "EduWISP", m.Testo()+"\n\nVuoi chiedere 15 minuti in più al genitore?", true, 30) {
-			if err := s.api.TempoExtra(15, "Dal computer"); err == nil {
+			if err := s.api.TempoExtra(15, "Dal computer", "", ""); err == nil {
 				Messaggio(sess, "EduWISP", "Richiesta inviata. Se il genitore dice sì, potrai rientrare.", false, 10)
 			}
 		}
@@ -393,9 +396,38 @@ func (s *servizio) cliente(h syscall.Handle) {
 		}
 	case "rimozione":
 		risposta = s.chiediRimozione()
+	case "riepilogo":
+		adesso := time.Now()
+		uso, r := s.stato.Fotografia(adesso)
+		rp := FaiRiepilogo(uso, s.stato.NomiNoti(), r, adesso)
+		rp.Collegato = s.conf.Token != ""
+		risposta.Riepilogo = &rp
+	case "chiedi":
+		risposta = s.chiedi(m.Richiesta)
 	}
 	b, _ := json.Marshal(risposta)
 	_, _ = f.Write(append(b, '\n'))
+}
+
+// chiedi: il figlio chiede dalla finestra dell'icona minuti in più, per il PC o per un programma.
+func (s *servizio) chiedi(q *Richiesta) Risposta {
+	if q == nil || !q.Valida() {
+		return Risposta{Messaggio: "Richiesta non valida."}
+	}
+	if s.conf.Token == "" {
+		return Risposta{Messaggio: "Questo computer non è collegato a un genitore."}
+	}
+	if !s.avvisa("chiedi", 15*time.Second) {
+		return Risposta{Messaggio: "Aspetta qualche secondo prima di chiedere di nuovo."}
+	}
+	if err := s.api.TempoExtra(q.Minuti, q.Nota, q.Pacchetto, q.Nome); err != nil {
+		var e *ErroreApi
+		if errors.As(err, &e) && e.Codice < 500 {
+			return Risposta{Messaggio: e.Messaggio}
+		}
+		return Risposta{Messaggio: "Non riesco a contattare il server: riprova tra poco."}
+	}
+	return Risposta{Ok: true, Messaggio: "Richiesta inviata: il genitore la vede nell'app EduWISP Genitore."}
 }
 
 func (s *servizio) chiediRimozione() Risposta {
@@ -427,9 +459,15 @@ func (s *servizio) disinstalla() {
 
 // Agente: nella sessione del figlio, ogni due secondi dice al servizio cosa è in primo piano.
 func Agente() {
+	go func() {
+		if err := AvviaIcona(); err != nil {
+			log.Printf("icona non disponibile: %v", err)
+		}
+	}()
 	for {
 		pid := PrimoPiano()
-		if pid != 0 {
+		// La finestra di EduWISP non si segnala: non conta come uso e non va chiusa.
+		if pid != 0 && !icona.Load().NostraFinestra(pid) {
 			_, _ = parla(Segnalazione{Tipo: "uso", Pid: pid, Inattivo: SecondiInattivo()})
 		}
 		time.Sleep(2 * time.Second)
