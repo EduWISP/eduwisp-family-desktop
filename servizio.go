@@ -44,7 +44,9 @@ type servizio struct {
 	inatt   uint32
 	avvisi  map[string]time.Time
 	mAvvisi sync.Mutex
+	pronto  bool
 	rimuovi bool
+	aggDisp *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
 }
 
 func registro() {
@@ -81,8 +83,10 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 	battito := time.NewTicker(2 * time.Second)
 	defer battito.Stop()
 	var versione int
-	var ultimoStato, ultimaNovita, ultimoSalvataggio time.Time
+	var ultimoStato, ultimaNovita, ultimoSalvataggio, ultimoControllo time.Time
+	avvio := time.Now()
 	log.Printf("servizio avviato, versione %s", Versione)
+	rimuoviVecchio() // pulisce il programma sostituito da un aggiornamento precedente
 	for {
 		select {
 		case <-fermati:
@@ -90,16 +94,32 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 			return
 		case adesso := <-battito.C:
 			s.conta(adesso)
-			s.applica(adesso)
+			// All'avvio non si blocca nulla finché non si aggiornano le regole dal server, così
+			// una regola vecchia (per esempio la fascia notturna di ieri) non chiude la sessione.
+			// Se il server non risponde per 3 minuti, si torna alle ultime regole conosciute.
+			if s.pronto || adesso.Sub(avvio) > 3*time.Minute {
+				s.applica(adesso)
+			}
 			s.agente()
 			if s.conf.Token != "" && adesso.Sub(ultimaNovita) >= 15*time.Second {
 				ultimaNovita = adesso
-				if v, err := s.api.Novita(); err == nil && v != versione {
-					if r, err := s.api.Regole(); err == nil {
-						s.stato.Aggiorna(r)
-						versione = v
+				if v, err := s.api.Novita(); err == nil {
+					s.pronto = true
+					if v != versione {
+						if r, err := s.api.Regole(); err == nil {
+							s.stato.Aggiorna(r)
+							versione = v
+						}
 					}
 				}
+			}
+			if s.conf.Token == "" {
+				s.pronto = true // non collegato: valgono subito le impostazioni locali
+			}
+			// Controllo degli aggiornamenti: 30 secondi dopo l'avvio, poi ogni 6 ore.
+			if s.conf.Token != "" && (ultimoControllo.IsZero() && adesso.Sub(avvio) > 30*time.Second || adesso.Sub(ultimoControllo) > 6*time.Hour) {
+				ultimoControllo = adesso
+				go s.controllaAggiornamenti()
 			}
 			if s.conf.Token != "" && adesso.Sub(ultimoStato) >= 60*time.Second {
 				ultimoStato = adesso
@@ -119,7 +139,10 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 
 func (s *servizio) invia() {
 	uso, app := s.stato.DaInviare()
-	r, err := s.api.Stato(uso, s.protezioni(), app)
+	s.mu.Lock()
+	agg := s.aggDisp
+	s.mu.Unlock()
+	r, err := s.api.Stato(uso, s.protezioni(), app, agg)
 	if err != nil {
 		log.Printf("stato non inviato: %v", err)
 		return
@@ -128,6 +151,35 @@ func (s *servizio) invia() {
 		s.stato.AppConfermate(len(s.stato.Nomi))
 	}
 	s.stato.Aggiorna(r)
+	// Il genitore ha autorizzato proprio la versione che abbiamo pronta e verificata: si installa.
+	if agg != nil && r.AggiornamentoAutorizzato == agg.Versione {
+		s.installaAggiornamento(agg)
+	}
+}
+
+// controllaAggiornamenti cerca una nuova versione firmata; se la trova, la tiene pronta e il
+// prossimo invio di stato la segnala al server, che avvisa il genitore (ADR-0034).
+func (s *servizio) controllaAggiornamenti() {
+	s.mu.Lock()
+	gia := s.aggDisp
+	s.mu.Unlock()
+	nuovo := CartellaProgramma() + `\eduwisp-figlio.exe.nuovo`
+	agg, err := Controlla(nuovo)
+	if err != nil {
+		log.Printf("controllo aggiornamenti: %v", err)
+		return
+	}
+	if agg == nil {
+		return
+	}
+	if gia != nil && gia.Versione == agg.Versione {
+		return // gia pronto
+	}
+	log.Printf("aggiornamento %s scaricato e verificato, in attesa del genitore", agg.Versione)
+	s.mu.Lock()
+	s.aggDisp = agg
+	s.mu.Unlock()
+	s.invia() // segnala subito al genitore senza aspettare il prossimo ciclo
 }
 
 // protezioni: il servizio risponde; l'agente c'è se nessuno è davanti al PC o se si è fatto sentire.
@@ -348,4 +400,30 @@ func parla(m Segnalazione) (Risposta, error) {
 	}
 	err = json.Unmarshal([]byte(riga), &r)
 	return r, err
+}
+
+// installaAggiornamento sostituisce il programma con la versione verificata e autorizzata, poi esce:
+// il Gestore servizi di Windows (azione di ripristino) riavvia subito la nuova versione.
+func (s *servizio) installaAggiornamento(agg *Aggiornamento) {
+	attuale := CartellaProgramma() + `\eduwisp-figlio.exe`
+	vecchio := attuale + ".vecchio"
+	_ = os.Remove(vecchio)
+	// Windows permette di rinominare un eseguibile in uso: lo spostiamo e mettiamo il nuovo al suo posto.
+	if err := os.Rename(attuale, vecchio); err != nil {
+		log.Printf("aggiornamento: impossibile spostare il vecchio programma: %v", err)
+		return
+	}
+	if err := os.Rename(agg.File, attuale); err != nil {
+		log.Printf("aggiornamento: impossibile mettere il nuovo programma: %v", err)
+		_ = os.Rename(vecchio, attuale) // torna indietro
+		return
+	}
+	log.Printf("aggiornamento a %s installato, riavvio del servizio", agg.Versione)
+	_ = s.stato.Salva(FileStato())
+	os.Exit(1) // uscita non pulita: il Gestore servizi riavvia la nuova versione
+}
+
+// rimuoviVecchio cancella il programma lasciato da un aggiornamento precedente.
+func rimuoviVecchio() {
+	_ = os.Remove(CartellaProgramma() + `\eduwisp-figlio.exe.vecchio`)
 }

@@ -143,10 +143,13 @@ type AppNota struct {
 }
 
 // Stato: uso di oggi e protezioni; l'elenco dei programmi solo quando cambia. Mai la posizione.
-func (a *Api) Stato(uso []UsoApp, protezioni map[string]bool, app []AppNota) (Regole, error) {
+func (a *Api) Stato(uso []UsoApp, protezioni map[string]bool, app []AppNota, agg *Aggiornamento) (Regole, error) {
 	corpo := map[string]any{"versione": Versione, "protezioni": protezioni, "uso": uso}
 	if app != nil {
 		corpo["app"] = app
+	}
+	if agg != nil {
+		corpo["aggiornamento"] = map[string]any{"disponibile": agg.Versione, "sicurezza": agg.Sicurezza}
 	}
 	var r Regole
 	err := a.chiama("POST", "stato", corpo, &r)
