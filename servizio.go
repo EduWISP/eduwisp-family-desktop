@@ -104,6 +104,7 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 				s.applica(adesso)
 			}
 			s.agente()
+			s.spegnimento(adesso)
 			if s.conf.Token != "" && adesso.Sub(ultimaNovita) >= 15*time.Second {
 				ultimaNovita = adesso
 				if v, err := s.api.Novita(); err == nil {
@@ -234,6 +235,38 @@ func (s *servizio) avvisa(chiave string, ogni time.Duration) bool {
 	}
 	s.avvisi[chiave] = time.Now()
 	return true
+}
+
+// spegnimento: il genitore ha chiesto di spegnere il PC; prima si avvisa chi lo usa di salvare.
+func (s *servizio) spegnimento(adesso time.Time) {
+	alle, fatto := s.stato.Spegni()
+	azione, t := Spegnimento(alle, fatto, adesso)
+	switch azione {
+	case SpegniAvvisa:
+		sess := SessioneConsole()
+		if sess == nessunaSessione || !SessioneAttiva(sess) {
+			return
+		}
+		manca := t.Sub(adesso)
+		chiave := "spegni:" + alle
+		if manca <= 70*time.Second {
+			chiave = "spegni-ultimo:" + alle
+		}
+		if s.avvisa(chiave, 24*time.Hour) {
+			minuti := int((manca + 59*time.Second) / time.Minute)
+			testo := fmt.Sprintf("Il genitore ha chiesto di spegnere il computer alle %s (tra %d minuti).\n\nSalva subito quello che hai aperto: quello che non è salvato andrà perso.", t.Local().Format("15:04"), minuti)
+			go Messaggio(sess, "EduWISP", testo, false, 60)
+		}
+	case SpegniOra:
+		s.stato.SegnaSpento(alle)
+		_ = s.stato.Salva(FileStato())
+		log.Printf("spegnimento chiesto dal genitore per le %s", t.Local().Format("15:04"))
+		if err := exec.Command("shutdown.exe", "/s", "/f", "/t", "0", "/c", "Spegnimento chiesto dal genitore (EduWISP)").Run(); err != nil {
+			log.Printf("spegnimento non riuscito: %v", err)
+		}
+	case SpegniScaduto:
+		s.stato.SegnaSpento(alle)
+	}
 }
 
 // applica le regole: il programma in primo piano o tutto il PC.

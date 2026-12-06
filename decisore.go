@@ -255,3 +255,34 @@ func Valuta(p string, r *Regole, uso map[string]int64, adesso time.Time) Motivo 
 	}
 	return Generale(r, uso, adesso)
 }
+
+// AzioneSpegni: cosa fare adesso con lo spegnimento chiesto dal genitore.
+type AzioneSpegni int
+
+const (
+	SpegniNiente  AzioneSpegni = iota
+	SpegniAvvisa               // manca ancora: avvisare chi usa il PC di salvare
+	SpegniOra                  // è l'ora
+	SpegniScaduto              // il PC era spento all'ora chiesta: non si rispegne all'accensione
+)
+
+// RitardoMassimoSpegni: oltre, lo spegnimento chiesto non vale più.
+const RitardoMassimoSpegni = 10 * time.Minute
+
+// Spegnimento decide da spegni_alle ([alle]) e dall'ultimo spegnimento già fatto ([fatto]).
+func Spegnimento(alle, fatto string, adesso time.Time) (AzioneSpegni, time.Time) {
+	if alle == "" || alle == fatto {
+		return SpegniNiente, time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339, alle)
+	if err != nil {
+		return SpegniNiente, time.Time{}
+	}
+	switch {
+	case !adesso.Before(t.Add(RitardoMassimoSpegni)):
+		return SpegniScaduto, t
+	case !adesso.Before(t):
+		return SpegniOra, t
+	}
+	return SpegniAvvisa, t
+}

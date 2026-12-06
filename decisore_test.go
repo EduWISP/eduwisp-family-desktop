@@ -133,3 +133,30 @@ func TestStatoSenzaSistema(t *testing.T) {
 		t.Fatalf("uso: %v", uso)
 	}
 }
+
+func TestSpegnimento(t *testing.T) {
+	alle := "2026-12-07T20:30:00.123456+00:00"
+	ora, _ := time.Parse(time.RFC3339, alle)
+	casi := []struct {
+		fatto  string
+		adesso time.Time
+		atteso AzioneSpegni
+	}{
+		{"", ora.Add(-5 * time.Minute), SpegniAvvisa},
+		{"", ora, SpegniOra},
+		{"", ora.Add(9 * time.Minute), SpegniOra},
+		{"", ora.Add(2 * time.Hour), SpegniScaduto}, // riacceso dopo: non si rispegne
+		{alle, ora.Add(time.Minute), SpegniNiente},  // già fatto
+	}
+	for i, c := range casi {
+		if a, _ := Spegnimento(alle, c.fatto, c.adesso); a != c.atteso {
+			t.Errorf("caso %d: %v, atteso %v", i, a, c.atteso)
+		}
+	}
+	if a, _ := Spegnimento("", "", ora); a != SpegniNiente {
+		t.Error("senza richiesta non si spegne")
+	}
+	if a, _ := Spegnimento("non-una-data", "", ora); a != SpegniNiente {
+		t.Error("data non valida")
+	}
+}

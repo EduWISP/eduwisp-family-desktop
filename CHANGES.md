@@ -2,6 +2,7 @@
 
 ## Non rilasciato / Unreleased
 
+- Spegnimento del PC chiesto dal genitore: avviso a chi lo usa con l'ora e i minuti che mancano per salvare, di nuovo un minuto prima, poi spegnimento; alla riaccensione non si rispegne. / *Parent-requested shutdown with on-screen warnings to save work.*
 - Avviso al genitore se chi usa il PC ha un account amministratore (protezione `standard_account`): un amministratore può creare account e aggirare il controllo. Il controllo vale per chiunque sia davanti al PC, qualsiasi account. / *Parent alert when the PC is used from an administrator account.*
 - Programmi di sistema di Windows (cartella di sistema e nomi noti come `csrss.exe`) nascosti al genitore, non contati e mai chiusi: chiuderne alcuni fa ripartire il PC. / *Windows system programs hidden, not counted and never closed.*
 - Versione alpha: controllo familiare sul computer Windows del figlio, con le stesse regole del telefono (ADR-0024). Servizio SYSTEM protetto (nemmeno un amministratore lo ferma o lo toglie senza il consenso del genitore), agente nella sessione, blocco delle app e della sessione, richiesta di tempo extra, disinstallazione solo con consenso. Un solo eseguibile Go, solo libreria standard. / *Alpha: family control on the child's Windows PC, protected SYSTEM service, uninstall only with parent consent.*

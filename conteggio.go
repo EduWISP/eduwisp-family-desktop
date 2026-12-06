@@ -28,7 +28,9 @@ type Stato struct {
 	Nomi       map[string]string `json:"nomi"`
 	AppInviate int               `json:"app_inviate"`
 	Regole     Regole            `json:"regole"`
-	mu         sync.Mutex
+	// Ultimo spegnimento chiesto dal genitore e già fatto (il suo spegni_alle).
+	SpentoPer string `json:"spento_per"`
+	mu        sync.Mutex
 }
 
 func caricaJSON(percorso string, v any) error {
@@ -140,6 +142,19 @@ func (s *Stato) TogliSistema() {
 			delete(s.Uso, p)
 		}
 	}
+}
+
+// Spegni: spegni_alle delle regole attuali e ultimo spegnimento già fatto.
+func (s *Stato) Spegni() (alle, fatto string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Regole.SpegniAlle, s.SpentoPer
+}
+
+func (s *Stato) SegnaSpento(alle string) {
+	s.mu.Lock()
+	s.SpentoPer = alle
+	s.mu.Unlock()
 }
 
 func (s *Stato) AppConfermate(n int) {
