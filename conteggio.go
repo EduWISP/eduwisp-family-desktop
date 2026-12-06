@@ -106,7 +106,7 @@ func (s *Stato) DaInviare() ([]UsoApp, []AppNota) {
 	defer s.mu.Unlock()
 	uso := []UsoApp{}
 	for p, sec := range s.Uso {
-		if !Essenziali[p] {
+		if !Nascosto(p) {
 			uso = append(uso, UsoApp{p, s.Nomi[p], sec})
 		}
 	}
@@ -115,13 +115,31 @@ func (s *Stato) DaInviare() ([]UsoApp, []AppNota) {
 	if len(s.Nomi) != s.AppInviate {
 		app = []AppNota{}
 		for p, n := range s.Nomi {
-			if !Essenziali[p] {
+			if !Nascosto(p) {
 				app = append(app, AppNota{p, n})
 			}
 		}
 		sort.Slice(app, func(i, j int) bool { return app[i].Pacchetto < app[j].Pacchetto })
 	}
 	return uso, app
+}
+
+// TogliSistema toglie dallo stato salvato i componenti di Windows contati dalle versioni
+// precedenti: l'elenco cambia, quindi al prossimo invio il server riceve quello pulito.
+func (s *Stato) TogliSistema() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for p := range s.Nomi {
+		if Nascosto(p) {
+			delete(s.Nomi, p)
+			delete(s.Uso, p)
+		}
+	}
+	for p := range s.Uso {
+		if Nascosto(p) {
+			delete(s.Uso, p)
+		}
+	}
 }
 
 func (s *Stato) AppConfermate(n int) {

@@ -70,6 +70,7 @@ func Servizio() {
 			log.Printf("configurazione mancante: %v", err)
 		}
 		_ = caricaJSON(FileStato(), s.stato)
+		s.stato.TogliSistema()
 		s.api = NuovaApi(s.conf.Server, s.conf.Token)
 		s.ciclo(fermati)
 	})
@@ -203,6 +204,9 @@ func (s *servizio) conta(adesso time.Time) {
 	if err != nil {
 		return
 	}
+	if DiSistema(percorso, CartellaWindows()) {
+		return
+	}
 	p := Programma(percorso)
 	s.stato.Conta(p, NomeLeggibile(p), 2, adesso)
 }
@@ -237,7 +241,8 @@ func (s *servizio) applica(adesso time.Time) {
 		return
 	}
 	percorso, err := PercorsoDi(pid)
-	if err != nil {
+	// Un componente di Windows non si chiude mai: alcuni sono critici (csrss.exe).
+	if err != nil || DiSistema(percorso, CartellaWindows()) {
 		return
 	}
 	p := Programma(percorso)

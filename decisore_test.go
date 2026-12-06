@@ -97,3 +97,39 @@ func TestProgrammaERegole(t *testing.T) {
 		t.Fatal("protetta")
 	}
 }
+
+func TestProgrammiDiSistema(t *testing.T) {
+	win := `C:\Windows`
+	casi := map[string]bool{
+		`C:\Windows\System32\csrss.exe`:                            true,
+		`C:\WINDOWS\system32\wwahost.exe`:                          true,
+		`C:\Windows\SystemApps\Microsoft.Windows.Search\x.exe`:     true,
+		`C:\Windows\System32\cmd.exe`:                              false,
+		`C:\Windows\System32\notepad.exe`:                          false,
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`:    false,
+		`C:\Users\a\AppData\Local\Microsoft\OneDrive\OneDrive.exe`: false,
+		`D:\Giochi\csrss.exe`:                                      true, // nome noto: mai chiuso
+		`C:\WindowsGiochi\gioco.exe`:                               false,
+	}
+	for percorso, atteso := range casi {
+		if DiSistema(percorso, win) != atteso {
+			t.Errorf("%s: atteso %v", percorso, atteso)
+		}
+	}
+}
+
+func TestStatoSenzaSistema(t *testing.T) {
+	s := NuovoStato()
+	s.Giorno = "2026-12-06"
+	s.Nomi = map[string]string{"csrss.exe": "Csrss", "wwahost.exe": "Wwahost", "onedrive.exe": "Onedrive", "explorer.exe": "Explorer"}
+	s.Uso = map[string]int64{"csrss.exe": 4, "onedrive.exe": 10}
+	s.AppInviate = 4
+	s.TogliSistema()
+	uso, app := s.DaInviare()
+	if len(app) != 1 || app[0].Pacchetto != "onedrive.exe" {
+		t.Fatalf("app: %v", app)
+	}
+	if len(uso) != 1 || uso[0].Pacchetto != "onedrive.exe" {
+		t.Fatalf("uso: %v", uso)
+	}
+}

@@ -23,6 +23,14 @@ const (
 	SicurezzaServizio = "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCLCSWLOCRRC;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)"
 )
 
+// CartellaWindows: di solito C:\Windows.
+func CartellaWindows() string {
+	if c := os.Getenv("SystemRoot"); c != "" {
+		return c
+	}
+	return `C:\Windows`
+}
+
 func CartellaDati() string       { return filepath.Join(os.Getenv("ProgramData"), "EduWISP", "Figlio") }
 func CartellaProgramma() string  { return filepath.Join(os.Getenv("ProgramFiles"), "EduWISP", "Figlio") }
 func FileConfigurazione() string { return filepath.Join(CartellaDati(), "configurazione.json") }

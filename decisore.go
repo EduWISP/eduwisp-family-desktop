@@ -57,6 +57,45 @@ var Essenziali = map[string]bool{
 	"shellhost.exe": true, "widgets.exe": true, "": true,
 }
 
+// ProgrammiUtenteDiWindows: stanno nella cartella di Windows ma il genitore li vede e li può
+// regolare come gli altri programmi.
+var ProgrammiUtenteDiWindows = map[string]bool{
+	"cmd.exe": true, "powershell.exe": true, "powershell_ise.exe": true, "notepad.exe": true,
+	"mspaint.exe": true, "regedit.exe": true, "write.exe": true,
+}
+
+// SistemaNoti: componenti di Windows riconosciuti dal nome, anche dove manca il percorso (stato
+// salvato da versioni precedenti). Alcuni sono critici: chiuderli fa ripartire il PC.
+var SistemaNoti = map[string]bool{
+	"csrss.exe": true, "wwahost.exe": true, "dwm.exe": true, "sihost.exe": true,
+	"winlogon.exe": true, "wininit.exe": true, "smss.exe": true, "lsass.exe": true,
+	"services.exe": true, "svchost.exe": true, "fontdrvhost.exe": true, "runtimebroker.exe": true,
+	"taskhostw.exe": true, "ctfmon.exe": true, "dllhost.exe": true, "rundll32.exe": true,
+	"conhost.exe": true, "openwith.exe": true, "pickerhost.exe": true, "taskmgr.exe": true,
+	"useroobebroker.exe": true, "securityhealthsystray.exe": true, "smartscreen.exe": true,
+	"lockscreencontent.exe": true, "userinit.exe": true, "werfault.exe": true,
+}
+
+// Nascosto: programma che il genitore non vede e non regola (sistema o essenziale).
+func Nascosto(p string) bool { return Essenziali[p] || SistemaNoti[p] }
+
+// DiSistema: componente di Windows (nella cartella di sistema), da non contare, non mostrare e
+// non chiudere mai. Fanno eccezione pochi programmi d'uso comune (ProgrammiUtenteDiWindows).
+func DiSistema(percorso, cartellaWindows string) bool {
+	p := Programma(percorso)
+	if ProgrammiUtenteDiWindows[p] {
+		return false
+	}
+	if Nascosto(p) {
+		return true
+	}
+	cartella := strings.TrimRight(strings.ToLower(strings.ReplaceAll(cartellaWindows, "/", `\`)), `\`)
+	if cartella == "" {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(strings.ReplaceAll(percorso, "/", `\`)), cartella+`\`)
+}
+
 // Programma: nome dell'eseguibile in minuscolo, per esempio "chrome.exe".
 func Programma(percorso string) string {
 	p := strings.ReplaceAll(percorso, "/", `\`)
