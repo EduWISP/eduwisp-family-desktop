@@ -128,8 +128,9 @@ func Termina(pid uint32) error {
 
 // Processo visto nell'elenco di sistema.
 type Processo struct {
-	Pid  uint32
-	Nome string
+	Pid   uint32
+	Nome  string
+	Padre uint32
 }
 
 func Processi() []Processo {
@@ -142,7 +143,7 @@ func Processi() []Processo {
 	e.Size = uint32(unsafe.Sizeof(e))
 	var l []Processo
 	for err = syscall.Process32First(snap, &e); err == nil; err = syscall.Process32Next(snap, &e) {
-		l = append(l, Processo{e.ProcessID, strings.ToLower(syscall.UTF16ToString(e.ExeFile[:]))})
+		l = append(l, Processo{e.ProcessID, strings.ToLower(syscall.UTF16ToString(e.ExeFile[:])), e.ParentProcessID})
 	}
 	return l
 }

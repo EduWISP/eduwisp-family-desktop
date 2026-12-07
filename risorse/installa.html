@@ -138,6 +138,10 @@ $("installa").onclick = async () => {
 $("codice").addEventListener("keydown", (e) => { if (e.key === "Enter") $("installa").click(); });
 $("aggiorna").onclick = () => chiama("aggiorna", {}, $("aggiorna"));
 $("disinstalla").onclick = () => chiama("disinstalla", {}, $("disinstalla"));
+// Segni di vita: l'installatore resta acceso finché questa finestra è aperta.
+const vivo = () => fetch("vivo", { cache: "no-store" }).catch(() => {});
+vivo();
+setInterval(vivo, 5000);
 carica().catch(() => esito("L'installatore non risponde: chiudi la finestra e riapri il programma.", false));
 </script>
 </body>

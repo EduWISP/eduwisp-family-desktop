@@ -270,7 +270,7 @@ func (ic *Icona) proc(wnd, messaggio, wp, lp uintptr) uintptr {
 
 // apri mostra la finestra: se è già aperta la porta davanti, altrimenti la apre in Edge (modalità app).
 func (ic *Icona) apri() {
-	if w, _, _ := pFindWindowW.Call(0, uintptr(unsafe.Pointer(utf16(titoloFinestra)))); w != 0 && ic.edge.Load() != 0 {
+	if w, _, _ := pFindWindowW.Call(0, uintptr(unsafe.Pointer(utf16(titoloFinestra)))); w != 0 {
 		pShowWindow.Call(w, swRestore)
 		pSetForegroundWindow.Call(w)
 		return
@@ -283,23 +283,37 @@ func (ic *Icona) apri() {
 		}
 		return
 	}
+	// Il pid resta anche quando il processo lanciato esce: la finestra può vivere in un suo figlio.
 	ic.edge.Store(uint32(cmd.Process.Pid))
-	go func() {
-		_ = cmd.Wait()
-		ic.edge.CompareAndSwap(uint32(cmd.Process.Pid), 0)
-	}()
+	go func() { _ = cmd.Wait() }()
 }
 
 // NostraFinestra: la finestra in primo piano è quella di EduWISP aperta dall'agente.
 // Non conta come uso e non si chiude, anche se Edge per il figlio è bloccato o il tempo è finito.
 func (ic *Icona) NostraFinestra(pid uint32) bool {
-	if ic == nil || pid == 0 || pid != ic.edge.Load() {
+	lanciato := uint32(0)
+	if ic != nil {
+		lanciato = ic.edge.Load()
+	}
+	if pid == 0 || lanciato == 0 {
 		return false
 	}
 	h, _, _ := pGetForegroundWindow.Call()
 	var b [64]uint16
 	n, _, _ := pGetWindowTextW.Call(h, uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)))
-	return syscall.UTF16ToString(b[:n]) == titoloFinestra
+	if syscall.UTF16ToString(b[:n]) != titoloFinestra {
+		return false
+	}
+	if pid == lanciato {
+		return true
+	}
+	// Edge può passare la finestra a un suo processo figlio e chiudere quello lanciato.
+	for _, p := range Processi() {
+		if p.Pid == pid {
+			return p.Nome == "msedge.exe" && p.Padre == lanciato
+		}
+	}
+	return false
 }
 
 // fonteServizio: la finestra parla con il servizio attraverso il canale protetto.

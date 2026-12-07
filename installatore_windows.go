@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -119,7 +120,10 @@ func comeAmministratore(argomenti ...string) Esito {
 // Installato: il servizio EduWISP c'è su questo computer.
 func Installato() bool { return esegui("sc.exe", "query", NomeServizio) == nil }
 
-type installatore struct{ token string }
+type installatore struct {
+	token string
+	vivo  atomic.Int64 // ultimo segno di vita della pagina (Unix nanosecondi)
+}
 
 func (in *installatore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parti := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/"), "/", 2)
@@ -143,6 +147,9 @@ func (in *installatore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case parti[1] == "icona.png" && r.Method == http.MethodGet:
 		h.Set("Content-Type", "image/png")
 		_, _ = w.Write(iconaPNG64)
+	case parti[1] == "vivo" && r.Method == http.MethodGet:
+		in.vivo.Store(time.Now().UnixNano())
+		w.WriteHeader(http.StatusNoContent)
 	case parti[1] == "stato" && r.Method == http.MethodGet:
 		rispondi(w, http.StatusOK, map[string]any{"installato": Installato(), "versione": Versione, "server": ServerPredefinito})
 	case parti[1] == "installa" && r.Method == http.MethodPost:
@@ -200,9 +207,20 @@ func Installatore() error {
 	if err != nil {
 		return err
 	}
-	if cmd == nil {
-		time.Sleep(30 * time.Minute) // browser predefinito: non si sa quando viene chiuso
-		return nil
+	if cmd != nil {
+		go func() { _ = cmd.Wait() }()
 	}
-	return cmd.Wait()
+	// Edge spesso passa la finestra a un altro suo processo e chiude quello lanciato: l'installatore
+	// resta acceso finché la pagina dà segni di vita (ogni 5 secondi), non finché vive quel processo.
+	avvio := time.Now()
+	for {
+		time.Sleep(2 * time.Second)
+		ultimo := in.vivo.Load()
+		switch {
+		case ultimo == 0 && time.Since(avvio) > 3*time.Minute:
+			return nil // la pagina non si è mai aperta
+		case ultimo != 0 && time.Since(time.Unix(0, ultimo)) > 45*time.Second:
+			return nil // finestra chiusa
+		}
+	}
 }

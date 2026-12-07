@@ -2,6 +2,10 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.0-alpha.7
+
+- Corretto: la finestra dell'installatore restava vuota («127.0.0.1 ha rifiutato la connessione») perché l'installatore si chiudeva quando Edge passava la finestra a un altro suo processo; ora resta acceso finché la finestra è aperta. Stessa correzione per riconoscere la finestra dell'icona. / *Fixed: installer window was empty because Edge hands the window to another process.*
+
 ### 0.1.0-alpha.6
 
 - Installatore con finestra: doppio clic su `eduwisp-figlio.exe`, codice di collegamento e «Installa» (conferma da amministratore solo in quel momento); se è già installato propone l'aggiornamento (con «Autorizza» e PIN nel Genitore) o la disinstallazione (con consenso). / *Double-click installer window: install, update (parent PIN) or uninstall (parent consent).*
