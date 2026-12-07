@@ -15,9 +15,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -111,6 +113,12 @@ func (s *servizio) esitoServer(cosa string, err error) {
 	s.ultimoErrore = testo
 }
 
+// tuttiGliStack: dove si trova ogni goroutine, per capire che cosa ha bloccato il ciclo.
+func tuttiGliStack() string {
+	b := make([]byte, 1<<20)
+	return string(b[:runtime.Stack(b, true)])
+}
+
 func registro() {
 	p := filepath.Join(CartellaDati(), "registro.log")
 	if fi, err := os.Stat(p); err == nil && fi.Size() > 1<<20 {
@@ -163,12 +171,25 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 	s.mu.Unlock()
 	log.Printf("servizio avviato, versione %s, server %q, collegato %v", Versione, s.conf.Server, s.conf.Token != "")
 	rimuoviVecchio() // pulisce il programma sostituito da un aggiornamento precedente
+	// Sorveglianza: se il ciclo resta fermo (una chiamata di sistema che non torna), il processo
+	// esce in modo non pulito e il Gestore servizi lo riavvia dopo 2 secondi.
+	var battitoVisto atomic.Int64
+	battitoVisto.Store(time.Now().UnixNano())
+	go func() {
+		for range time.Tick(30 * time.Second) {
+			if fermo := time.Since(time.Unix(0, battitoVisto.Load())); fermo > 3*time.Minute {
+				log.Printf("ciclo fermo da %s: riavvio del servizio\n%s", fermo.Round(time.Second), tuttiGliStack())
+				os.Exit(2)
+			}
+		}
+	}()
 	for {
 		select {
 		case <-fermati:
 			_ = s.stato.Salva(FileStato())
 			return
 		case adesso := <-battito.C:
+			battitoVisto.Store(adesso.UnixNano())
 			s.conta(adesso)
 			// All'avvio non si blocca nulla finché non si aggiornano le regole dal server, così
 			// una regola vecchia (per esempio la fascia notturna di ieri) non chiude la sessione.
