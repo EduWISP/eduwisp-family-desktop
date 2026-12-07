@@ -28,6 +28,7 @@ var (
 	pCreateNamedPipeW              = kernel32.NewProc("CreateNamedPipeW")
 	pConnectNamedPipe              = kernel32.NewProc("ConnectNamedPipe")
 	pDisconnectNamedPipe           = kernel32.NewProc("DisconnectNamedPipe")
+	pFlushFileBuffers              = kernel32.NewProc("FlushFileBuffers")
 	pGetNamedPipeClientProcessId   = kernel32.NewProc("GetNamedPipeClientProcessId")
 	pGetTickCount                  = kernel32.NewProc("GetTickCount")
 	pLocalFree                     = kernel32.NewProc("LocalFree")
@@ -282,9 +283,10 @@ func NuovoCanale(sa *syscall.SecurityAttributes) (syscall.Handle, error) {
 	return syscall.Handle(h), nil
 }
 
-func ChiudiCanale(h syscall.Handle) {
+// ScollegaCanale: prima di chiudere, fa arrivare al client tutto quello che è stato scritto.
+func ScollegaCanale(h syscall.Handle) {
+	pFlushFileBuffers.Call(uintptr(h))
 	pDisconnectNamedPipe.Call(uintptr(h))
-	syscall.CloseHandle(h)
 }
 
 func ClienteDelCanale(h syscall.Handle) uint32 {

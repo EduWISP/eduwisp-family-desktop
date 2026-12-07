@@ -2,6 +2,13 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.1-alpha.1
+
+- Sorveglianza: se il servizio resta bloccato per 3 minuti riparte da solo e scrive nel registro dove si era fermato. / *Watchdog restarts a stuck service.*
+- Canale tra finestra e servizio: la risposta non va più persa («risposta mancante: EOF»). Il canale si chiudeva due volte e veniva scollegato prima che la risposta fosse letta. / *Fixed lost replies on the named pipe.*
+- Finestra del doppio clic: con la stessa versione già in uso non propone «Aggiorna». / *No update button for the version already in use.*
+- Confronto delle versioni: «alpha.10» ora è più recente di «alpha.9» (come testo veniva prima). Per questo la numerazione passa a 0.1.1, che anche le versioni precedenti riconoscono come più recente. / *Numeric pre-release comparison; numbering moves to 0.1.1.*
+
 ### 0.1.0-alpha.9
 
 - Diagnosi: gli errori di collegamento con il server vanno nel registro (prima erano ignorati in silenzio), ogni errore fatale vi finisce con il punto esatto, e la finestra del doppio clic mostra «Stato del servizio» (attivo, versione in uso, ultimo contatto con il server, ultimo errore). / *Diagnostics: server errors and crashes logged; service status shown in the double-click window.*

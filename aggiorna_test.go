@@ -82,3 +82,28 @@ func TestVerificaFileRifiutaUnFileNonFirmato(t *testing.T) {
 		t.Fatalf("accettato come %s", v)
 	}
 }
+
+func TestAlpha10DopoAlpha9(t *testing.T) {
+	if !PiuRecente("v0.1.0-alpha.10", "0.1.0-alpha.9") || PiuRecente("v0.1.0-alpha.9", "0.1.0-alpha.10") {
+		t.Fatal("alpha.10 deve essere più recente di alpha.9")
+	}
+}
+
+func TestSuffissiVersione(t *testing.T) {
+	casi := []struct {
+		a, b string
+		ok   bool
+	}{
+		{"0.1.0-alpha.10", "0.1.0-alpha.9", true},
+		{"0.1.0-alpha.9", "0.1.0-alpha.10", false},
+		{"0.1.0-beta.1", "0.1.0-alpha.12", true},
+		{"0.1.0", "0.1.0-alpha.12", true},
+		{"0.1.0-alpha.2", "0.1.0-alpha.2", false},
+		{"0.2.0-alpha.1", "0.1.0-alpha.11", true},
+	}
+	for _, c := range casi {
+		if PiuRecente(c.a, c.b) != c.ok {
+			t.Errorf("PiuRecente(%s, %s) dovrebbe essere %v", c.a, c.b, c.ok)
+		}
+	}
+}

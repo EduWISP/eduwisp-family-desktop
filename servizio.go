@@ -464,12 +464,18 @@ func (s *servizio) canale() {
 }
 
 func (s *servizio) cliente(h syscall.Handle) {
-	defer ChiudiCanale(h)
+	// Il canale si chiude una volta sola, con f.Close: chiuderlo anche a mano lasciava a Go una
+	// seconda chiusura (alla pulizia della memoria) che poteva colpire un canale nuovo con lo
+	// stesso numero, e la sua risposta andava persa («I/O operation aborted», EOF).
+	f := os.NewFile(uintptr(h), "canale")
+	defer func() {
+		ScollegaCanale(h)
+		_ = f.Close()
+	}()
 	pid := ClienteDelCanale(h)
 	percorso, err := PercorsoDi(pid)
 	nostro := err == nil && strings.EqualFold(percorso, s.exe)
 	sess, _ := SessioneDi(pid)
-	f := os.NewFile(uintptr(h), "canale")
 	riga, err := bufio.NewReaderSize(f, 4096).ReadString('\n')
 	if err != nil {
 		return

@@ -84,7 +84,7 @@
 <!-- Già installato -->
 <section class="carta" id="installato" hidden>
   <div class="stato"><span class="punto"></span><h2 style="margin:0">EduWISP è installato su questo computer</h2></div>
-  <p class="tenue" style="margin-top:10px">Questo file è la versione <b id="questa"></b>. Per passare a questa versione, il genitore deve autorizzarla nell'app EduWISP Genitore con impronta o PIN.</p>
+  <p class="tenue" style="margin-top:10px" id="spiega">Questo file è la versione <b id="questa"></b>. Per passare a questa versione, il genitore deve autorizzarla nell'app EduWISP Genitore con impronta o PIN.</p>
   <button class="bottone" id="aggiorna"><span>Aggiorna a questa versione</span></button>
   <button class="bottone secondario" id="disinstalla"><span>Disinstalla…</span></button>
   <p class="tenue" style="margin:10px 0 0">Per disinstallare serve il consenso del genitore nell'app EduWISP Genitore.</p>
@@ -154,6 +154,11 @@ async function diagnosi() {
   if (r.errore) righe.push(["Risposta", r.errore, false]);
   if (r.diagnosi) {
     const d = r.diagnosi;
+    // Stessa versione già in uso: non c'è niente da aggiornare.
+    if (d.versione === $("questa").textContent) {
+      $("aggiorna").hidden = true;
+      $("spiega").textContent = "Questa è già la versione in uso: non c'è niente da aggiornare. Le versioni nuove arrivano da sole, con l'autorizzazione del genitore.";
+    }
     righe.push(["Versione in uso", d.versione, null]);
     righe.push(["Avviato", ora(d.avviato), null]);
     righe.push(["Collegato", d.collegato ? "sì, " + d.server : "no", d.collegato]);

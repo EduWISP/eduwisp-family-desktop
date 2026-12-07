@@ -87,7 +87,31 @@ func PiuRecente(a, b string) bool {
 	if pa != pb {
 		return pa > pb
 	}
-	return sa > sb
+	return suffissoPiuRecente(sa, sb)
+}
+
+// suffissoPiuRecente confronta «alpha.10» e «alpha.9» pezzo per pezzo, i numeri come numeri
+// (come testo «alpha.10» verrebbe prima di «alpha.9» e l'aggiornamento non arriverebbe mai).
+func suffissoPiuRecente(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		na, ea := strconv.Atoi(pa[i])
+		nb, eb := strconv.Atoi(pb[i])
+		switch {
+		case ea == nil && eb == nil:
+			return na > nb
+		case ea == nil:
+			return false // un numero viene prima di un nome
+		case eb == nil:
+			return true
+		default:
+			return pa[i] > pb[i]
+		}
+	}
+	return len(pa) > len(pb)
 }
 
 // Elenco delle release; variabile solo per i test.
