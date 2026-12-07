@@ -26,6 +26,12 @@ La posizione non viene raccolta su computer. I dati sono cifrati dal server come
 
 ## Installare / Install
 
+**Il modo semplice:** doppio clic su `eduwisp-figlio.exe`. Si apre una finestra: si scrive il codice di collegamento dato dall'app EduWISP Genitore («Collega un dispositivo») e si preme «Installa»; Windows chiede la conferma da amministratore. Se EduWISP è già installato, la stessa finestra propone «Aggiorna a questa versione» (si installa dopo «Autorizza» con impronta o PIN nell'app Genitore) o «Disinstalla» (con il consenso del genitore).
+
+*Simple way: double-click `eduwisp-figlio.exe`, type the pairing code from the Parent app and press «Installa» (UAC prompt). If already installed, the same window offers update (parent authorizes with PIN) or uninstall (parent consent).*
+
+Da riga di comando:
+
 Il genitore trova il codice nell'app **EduWISP Genitore**: Controllo familiare → il figlio → «Collega un dispositivo». Poi, sul computer, come amministratore:
 
 ```
@@ -53,6 +59,7 @@ go test ./...
 | `servizio.go` | Il servizio e l'agente |
 | `icona_windows.go` | Icona accanto all'orologio e apertura della finestra |
 | `finestra.go`, `risorse/finestra.html` | La finestra per chiedere tempo o un programma |
+| `installatore_windows.go`, `risorse/installa.html` | Finestra del doppio clic: installa, aggiorna, disinstalla |
 | `riepilogo.go` | Tempo e programmi di oggi mostrati nella finestra; con test |
 | `installa.go` | Installazione e disinstalazione con consenso |
 

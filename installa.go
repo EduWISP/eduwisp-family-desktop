@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -165,10 +166,10 @@ func Disinstalla() error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(r.Messaggio)
 	if !r.Ok {
-		return fmt.Errorf("disinstallazione non consentita")
+		return errors.New(r.Messaggio)
 	}
+	fmt.Println(r.Messaggio)
 	for i := 0; i < 30; i++ {
 		if esegui("sc.exe", "query", NomeServizio) != nil {
 			break

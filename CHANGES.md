@@ -2,6 +2,10 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.0-alpha.6
+
+- Installatore con finestra: doppio clic su `eduwisp-figlio.exe`, codice di collegamento e «Installa» (conferma da amministratore solo in quel momento); se è già installato propone l'aggiornamento (con «Autorizza» e PIN nel Genitore) o la disinstallazione (con consenso). / *Double-click installer window: install, update (parent PIN) or uninstall (parent consent).*
+
 ### 0.1.0-alpha.5
 
 - Aggiornamento a mano: `eduwisp-figlio aggiorna [FILE]` (o rilanciare l'installazione) non sostituisce nulla da solo; il servizio verifica la firma con le release pubblicate e il programma si installa solo dopo «Autorizza» nell'app Genitore, con PIN o impronta. / *Manual update: signature checked, installed only after parent authorization with PIN or fingerprint.*

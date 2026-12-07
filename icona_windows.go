@@ -9,9 +9,6 @@ import (
 	_ "embed"
 	"errors"
 	"log"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"sync"
@@ -271,20 +268,6 @@ func (ic *Icona) proc(wnd, messaggio, wp, lp uintptr) uintptr {
 	return r
 }
 
-// edge: il percorso di Microsoft Edge, presente su Windows 10 e 11.
-func edge() string {
-	for _, base := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")} {
-		if base == "" {
-			continue
-		}
-		p := filepath.Join(base, "Microsoft", "Edge", "Application", "msedge.exe")
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return ""
-}
-
 // apri mostra la finestra: se è già aperta la porta davanti, altrimenti la apre in Edge (modalità app).
 func (ic *Icona) apri() {
 	if w, _, _ := pFindWindowW.Call(0, uintptr(unsafe.Pointer(utf16(titoloFinestra)))); w != 0 && ic.edge.Load() != 0 {
@@ -292,21 +275,12 @@ func (ic *Icona) apri() {
 		pSetForegroundWindow.Call(w)
 		return
 	}
-	e := edge()
-	if e == "" {
-		// Senza Edge: il browser predefinito (la finestra però conta come uso del browser).
-		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", ic.url).Start()
-		return
-	}
-	profilo := filepath.Join(os.Getenv("LOCALAPPDATA"), "EduWISP", "finestra")
-	cmd := exec.Command(e,
-		"--app="+ic.url,
-		"--user-data-dir="+profilo,
-		"--window-size=440,780",
-		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
-	)
-	if err := cmd.Start(); err != nil {
-		log.Printf("finestra non aperta: %v", err)
+	// Senza Edge si apre il browser predefinito (la finestra però conta come uso del browser).
+	cmd, err := ApriFinestraApp(ic.url, "finestra", 440, 780)
+	if err != nil || cmd == nil {
+		if err != nil {
+			log.Printf("finestra non aperta: %v", err)
+		}
 		return
 	}
 	ic.edge.Store(uint32(cmd.Process.Pid))

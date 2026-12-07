@@ -457,10 +457,20 @@ func (s *servizio) aggiornaAMano(file string) Risposta {
 
 // AggiornaAMano: comando «eduwisp-figlio aggiorna [FILE]», anche senza essere amministratore.
 func AggiornaAMano(file string) error {
+	msg, err := PropostaAggiornamento(file)
+	if err != nil {
+		return err
+	}
+	fmt.Println(msg)
+	return nil
+}
+
+// PropostaAggiornamento passa al servizio il programma [file] (vuoto: questo stesso) da verificare.
+func PropostaAggiornamento(file string) (string, error) {
 	if file == "" {
 		var err error
 		if file, err = os.Executable(); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if a, err := filepath.Abs(file); err == nil {
@@ -468,13 +478,12 @@ func AggiornaAMano(file string) error {
 	}
 	r, err := parla(Segnalazione{Tipo: "aggiorna", File: file})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !r.Ok {
-		return errors.New(r.Messaggio)
+		return "", errors.New(r.Messaggio)
 	}
-	fmt.Println(r.Messaggio)
-	return nil
+	return r.Messaggio, nil
 }
 
 // chiedi: il figlio chiede dalla finestra dell'icona minuti in più, per il PC o per un programma.

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EduWISP – Installazione</title>
+<style>
+  :root {
+    --blu: #163E73; --verde: #2EC4A0; --sfondo: #F4F7FB; --carta: #FFFFFF; --testo: #1B2433;
+    --tenue: #5B6779; --linea: #E3E8F0; --rosso: #D64545; --giallo: #E8A317;
+    --ombra: 0 1px 2px rgba(22,62,115,.06), 0 4px 16px rgba(22,62,115,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --sfondo: #0F1724; --carta: #172235; --testo: #E8EEF7; --tenue: #9AA8BC; --linea: #263449; }
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-width: thin; }
+  html, body { margin: 0; background: var(--sfondo); color: var(--testo);
+    font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body { padding: 28px 28px 32px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+  header img { width: 52px; height: 52px; border-radius: 13px; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  header p { margin: 0; color: var(--tenue); font-size: 13px; }
+  .carta { background: var(--carta); border-radius: 16px; box-shadow: var(--ombra); padding: 22px; margin-bottom: 16px; }
+  h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+  p { margin: 0 0 12px; }
+  .tenue { color: var(--tenue); font-size: 13.5px; }
+  label { display: block; font-weight: 600; font-size: 13.5px; margin: 14px 0 6px; }
+  input { width: 100%; border: 1.5px solid var(--linea); border-radius: 10px; padding: 11px 12px; font: inherit;
+    background: transparent; color: var(--testo); }
+  input#codice { font: 600 22px/1.2 "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
+  input:focus, button:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+  ol { margin: 6px 0 0; padding-left: 20px; color: var(--tenue); font-size: 13.5px; }
+  ol li { margin: 3px 0; }
+  .bottone { width: 100%; margin-top: 18px; border: 0; border-radius: 11px; padding: 13px; font: inherit; font-weight: 600;
+    background: var(--blu); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .bottone.secondario { background: transparent; color: var(--testo); border: 1.5px solid var(--linea); margin-top: 10px; }
+  .bottone:disabled { opacity: .55; cursor: default; }
+  @media (prefers-color-scheme: dark) { .bottone:not(.secondario) { background: var(--verde); color: #0F1724; } }
+  .scudo { width: 16px; height: 16px; flex: none; }
+  .esito { border-radius: 12px; padding: 14px 16px; margin-top: 16px; border-left: 4px solid var(--verde); background: var(--sfondo); }
+  .esito.errore { border-left-color: var(--rosso); }
+  .giro { width: 18px; height: 18px; border: 2.5px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%;
+    animation: giro 0.8s linear infinite; }
+  .secondario .giro { border-color: var(--linea); border-top-color: var(--testo); }
+  @keyframes giro { to { transform: rotate(360deg); } }
+  .stato { display: flex; align-items: center; gap: 12px; }
+  .punto { width: 12px; height: 12px; border-radius: 50%; background: var(--verde); flex: none; box-shadow: 0 0 0 4px rgba(46,196,160,.18); }
+  footer { color: var(--tenue); font-size: 12px; text-align: center; margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icona.png" alt="">
+  <div><h1>EduWISP Controllo familiare</h1><p id="versione">Per Windows</p></div>
+</header>
+
+<section class="carta" id="caricamento"><p class="tenue">Controllo questo computer…</p></section>
+
+<!-- Non installato -->
+<section class="carta" id="nuovo" hidden>
+  <h2>Collega questo computer</h2>
+  <p class="tenue">Il controllo vale per chiunque usi il computer, con qualsiasi account. Serve il codice dall'app EduWISP Genitore:</p>
+  <ol>
+    <li>apri <b>Controllo familiare</b> e scegli il figlio;</li>
+    <li>tocca <b>Collega un dispositivo</b>;</li>
+    <li>scrivi qui il codice (scade dopo pochi minuti).</li>
+  </ol>
+  <label for="codice">Codice di collegamento</label>
+  <input id="codice" maxlength="32" autocomplete="off" spellcheck="false" placeholder="ABCD1234">
+  <label for="server">Server della famiglia</label>
+  <input id="server" autocomplete="off" spellcheck="false">
+  <button class="bottone" id="installa"><svg class="scudo" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0 1.5 2.5v5C1.5 11.6 4.3 15 8 16c3.7-1 6.5-4.4 6.5-8.5v-5Z"/></svg><span>Installa</span></button>
+  <p class="tenue" style="margin:10px 0 0">Windows chiederà la conferma da amministratore.</p>
+</section>
+
+<!-- Già installato -->
+<section class="carta" id="installato" hidden>
+  <div class="stato"><span class="punto"></span><h2 style="margin:0">EduWISP è installato su questo computer</h2></div>
+  <p class="tenue" style="margin-top:10px">Questo file è la versione <b id="questa"></b>. Per passare a questa versione, il genitore deve autorizzarla nell'app EduWISP Genitore con impronta o PIN.</p>
+  <button class="bottone" id="aggiorna"><span>Aggiorna a questa versione</span></button>
+  <button class="bottone secondario" id="disinstalla"><span>Disinstalla…</span></button>
+  <p class="tenue" style="margin:10px 0 0">Per disinstallare serve il consenso del genitore nell'app EduWISP Genitore.</p>
+</section>
+
+<div class="esito" id="esito" role="status" hidden></div>
+
+<footer>EduWISP · software libero (AGPL-3.0)</footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function esito(testo, ok) {
+  const e = $("esito");
+  e.hidden = false; e.textContent = testo; e.className = ok ? "esito" : "esito errore";
+}
+
+async function chiama(percorso, corpo, bottone) {
+  const testo = bottone.querySelector("span");
+  const prima = testo.textContent;
+  bottone.disabled = true;
+  const giro = document.createElement("span"); giro.className = "giro";
+  bottone.prepend(giro);
+  testo.textContent = "Attendi…";
+  try {
+    const r = await fetch(percorso, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo || {}) });
+    const j = await r.json();
+    esito(j.messaggio || (j.ok ? "Fatto." : "Qualcosa non è andato."), j.ok);
+    return j.ok;
+  } catch {
+    esito("L'installatore non risponde: chiudi la finestra e riapri il programma.", false);
+    return false;
+  } finally {
+    giro.remove(); testo.textContent = prima; bottone.disabled = false;
+  }
+}
+
+async function carica() {
+  const s = await (await fetch("stato", { cache: "no-store" })).json();
+  $("versione").textContent = "Per Windows · versione " + s.versione;
+  $("questa").textContent = s.versione;
+  $("server").value = s.server;
+  $("caricamento").hidden = true;
+  $(s.installato ? "installato" : "nuovo").hidden = false;
+  if (!s.installato) $("codice").focus();
+}
+
+$("installa").onclick = async () => {
+  if (await chiama("installa", { server: $("server").value, codice: $("codice").value }, $("installa"))) {
+    $("nuovo").hidden = true;
+    $("installato").hidden = false;
+    $("aggiorna").hidden = true;
+  }
+};
+$("codice").addEventListener("keydown", (e) => { if (e.key === "Enter") $("installa").click(); });
+$("aggiorna").onclick = () => chiama("aggiorna", {}, $("aggiorna"));
+$("disinstalla").onclick = () => chiama("disinstalla", {}, $("disinstalla"));
+carica().catch(() => esito("L'installatore non risponde: chiudi la finestra e riapri il programma.", false));
+</script>
+</body>
+</html>
