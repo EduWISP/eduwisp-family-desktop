@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -36,6 +37,7 @@ type Risposta struct {
 	Ok        bool       `json:"ok"`
 	Messaggio string     `json:"messaggio,omitempty"`
 	Riepilogo *Riepilogo `json:"riepilogo,omitempty"`
+	Diagnosi  *Diagnosi  `json:"diagnosi,omitempty"`
 }
 
 type servizio struct {
@@ -55,6 +57,58 @@ type servizio struct {
 	aggDisp *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
 	// Ultimo controllo dell'account di chi usa il PC: nil finché non c'è stato nessuno.
 	accountStandard *bool
+	// Diagnosi: avvio, ultimo contatto riuscito con il server e ultimo errore.
+	avviato        time.Time
+	ultimoContatto time.Time
+	ultimoErrore   string
+	erroreDal      time.Time
+}
+
+// Diagnosi: lo stato del servizio, mostrato nella finestra del doppio clic.
+type Diagnosi struct {
+	Versione       string `json:"versione"`
+	Avviato        string `json:"avviato"`
+	Collegato      bool   `json:"collegato"`
+	Server         string `json:"server"`
+	UltimoContatto string `json:"ultimo_contatto"`
+	UltimoErrore   string `json:"ultimo_errore"`
+	ErroreDal      string `json:"errore_dal"`
+}
+
+func istanteISO(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
+
+func (s *servizio) diagnosi() Diagnosi {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Diagnosi{
+		Versione: Versione, Avviato: istanteISO(s.avviato), Collegato: s.conf.Token != "", Server: s.conf.Server,
+		UltimoContatto: istanteISO(s.ultimoContatto), UltimoErrore: s.ultimoErrore, ErroreDal: istanteISO(s.erroreDal),
+	}
+}
+
+// esitoServer annota com'è andata una chiamata al server; gli errori vanno nel registro
+// (lo stesso errore al massimo ogni 10 minuti, per non riempirlo).
+func (s *servizio) esitoServer(cosa string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		if s.ultimoErrore != "" {
+			log.Printf("server di nuovo raggiungibile")
+		}
+		s.ultimoContatto, s.ultimoErrore, s.erroreDal = time.Now(), "", time.Time{}
+		return
+	}
+	testo := cosa + ": " + err.Error()
+	if testo != s.ultimoErrore || time.Since(s.erroreDal) > 10*time.Minute {
+		log.Printf("server non raggiungibile (%s)", testo)
+		s.erroreDal = time.Now()
+	}
+	s.ultimoErrore = testo
 }
 
 func registro() {
@@ -65,6 +119,8 @@ func registro() {
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err == nil {
 		log.SetOutput(f)
+		// Qualsiasi errore fatale del processo, in qualunque parte, finisce qui con il punto esatto.
+		_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 	}
 }
 
@@ -72,6 +128,14 @@ func registro() {
 func Servizio() {
 	registro()
 	err := AvviaServizio(NomeServizio, func(fermati <-chan struct{}) {
+		// Un errore fatale finisce nel registro con il punto esatto: senza, il servizio sparirebbe
+		// in silenzio (Windows lo riavvia, ma nessuno saprebbe perché).
+		defer func() {
+			if e := recover(); e != nil {
+				log.Printf("ERRORE FATALE: %v\n%s", e, debug.Stack())
+				panic(e)
+			}
+		}()
 		s := &servizio{stato: NuovoStato(), avvisi: map[string]time.Time{}}
 		s.exe, _ = os.Executable()
 		if err := caricaJSON(FileConfigurazione(), &s.conf); err != nil {
@@ -94,7 +158,10 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 	var versione int
 	var ultimoStato, ultimaNovita, ultimoSalvataggio, ultimoControllo time.Time
 	avvio := time.Now()
-	log.Printf("servizio avviato, versione %s", Versione)
+	s.mu.Lock()
+	s.avviato = avvio
+	s.mu.Unlock()
+	log.Printf("servizio avviato, versione %s, server %q, collegato %v", Versione, s.conf.Server, s.conf.Token != "")
 	rimuoviVecchio() // pulisce il programma sostituito da un aggiornamento precedente
 	for {
 		select {
@@ -113,10 +180,14 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 			s.spegnimento(adesso)
 			if s.conf.Token != "" && adesso.Sub(ultimaNovita) >= 15*time.Second {
 				ultimaNovita = adesso
-				if v, err := s.api.Novita(); err == nil {
+				v, err := s.api.Novita()
+				s.esitoServer("novità", err)
+				if err == nil {
 					s.pronto = true
 					if v != versione {
-						if r, err := s.api.Regole(); err == nil {
+						r, err := s.api.Regole()
+						s.esitoServer("regole", err)
+						if err == nil {
 							s.stato.Aggiorna(r)
 							versione = v
 						}
@@ -153,8 +224,8 @@ func (s *servizio) invia() {
 	agg := s.aggDisp
 	s.mu.Unlock()
 	r, err := s.api.Stato(uso, s.protezioni(), app, agg)
+	s.esitoServer("stato", err)
 	if err != nil {
-		log.Printf("stato non inviato: %v", err)
 		return
 	}
 	if app != nil {
@@ -386,9 +457,9 @@ func (s *servizio) cliente(h syscall.Handle) {
 	if json.Unmarshal([]byte(riga), &m) != nil {
 		return
 	}
-	// Un altro programma (il nuovo eseguibile lanciato a mano) può solo proporre un aggiornamento,
+	// Un altro programma (il nuovo eseguibile lanciato a mano) può solo chiedere la diagnosi o proporre un aggiornamento,
 	// che si installa dopo la verifica della firma e l'autorizzazione del genitore.
-	if !nostro && m.Tipo != "aggiorna" {
+	if !nostro && m.Tipo != "aggiorna" && m.Tipo != "diagnosi" {
 		return
 	}
 	risposta := Risposta{Ok: true}
@@ -412,6 +483,9 @@ func (s *servizio) cliente(h syscall.Handle) {
 		risposta = s.chiedi(m.Richiesta)
 	case "aggiorna":
 		risposta = s.aggiornaAMano(m.File)
+	case "diagnosi":
+		d := s.diagnosi()
+		risposta.Diagnosi = &d
 	}
 	b, _ := json.Marshal(risposta)
 	_, _ = f.Write(append(b, '\n'))

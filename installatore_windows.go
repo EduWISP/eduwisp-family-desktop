@@ -12,9 +12,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -117,6 +119,35 @@ func comeAmministratore(argomenti ...string) Esito {
 	return esito
 }
 
+// statoDelServizio: «RUNNING», «STOPPED»… come lo dice sc.exe, o vuoto.
+func statoDelServizio() string {
+	out, _ := exec.Command("sc.exe", "query", NomeServizio).CombinedOutput()
+	for _, riga := range strings.Split(string(out), "\n") {
+		if i := strings.Index(riga, ":"); i > 0 && strings.Contains(riga, "STATE") || strings.Contains(riga, "STATO") {
+			campi := strings.Fields(riga[i+1:])
+			if len(campi) >= 2 {
+				return campi[1]
+			}
+		}
+	}
+	return ""
+}
+
+// diagnosiServizio: quello che serve per capire da una foto se il servizio lavora.
+func diagnosiServizio() map[string]any {
+	d := map[string]any{"servizio": statoDelServizio()}
+	r, err := parla(Segnalazione{Tipo: "diagnosi"})
+	switch {
+	case err != nil:
+		d["errore"] = err.Error()
+	case r.Diagnosi == nil:
+		d["errore"] = "il servizio non conosce la diagnosi (versione vecchia)"
+	default:
+		d["diagnosi"] = r.Diagnosi
+	}
+	return d
+}
+
 // Installato: il servizio EduWISP c'è su questo computer.
 func Installato() bool { return esegui("sc.exe", "query", NomeServizio) == nil }
 
@@ -150,6 +181,8 @@ func (in *installatore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case parti[1] == "vivo" && r.Method == http.MethodGet:
 		in.vivo.Store(time.Now().UnixNano())
 		w.WriteHeader(http.StatusNoContent)
+	case parti[1] == "diagnosi" && r.Method == http.MethodGet:
+		rispondi(w, http.StatusOK, diagnosiServizio())
 	case parti[1] == "stato" && r.Method == http.MethodGet:
 		rispondi(w, http.StatusOK, map[string]any{"installato": Installato(), "versione": Versione, "server": ServerPredefinito})
 	case parti[1] == "installa" && r.Method == http.MethodPost:
@@ -203,6 +236,7 @@ func Installatore() error {
 	}
 	go func() { _ = http.Serve(l, in) }()
 	url := "http://" + l.Addr().String() + "/" + in.token + "/"
+	fmt.Println("Finestra di EduWISP:", url)
 	cmd, err := ApriFinestraApp(url, "installa", 520, 660)
 	if err != nil {
 		return err

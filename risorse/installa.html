@@ -47,6 +47,11 @@
   @keyframes giro { to { transform: rotate(360deg); } }
   .stato { display: flex; align-items: center; gap: 12px; }
   .punto { width: 12px; height: 12px; border-radius: 50%; background: var(--verde); flex: none; box-shadow: 0 0 0 4px rgba(46,196,160,.18); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 0; font-size: 13.5px; }
+  dt { color: var(--tenue); }
+  dd { margin: 0; font-weight: 600; word-break: break-word; }
+  dd.no { color: var(--rosso); }
+  dd.si { color: #1f9b7d; }
   footer { color: var(--tenue); font-size: 12px; text-align: center; margin-top: 8px; }
   [hidden] { display: none !important; }
 </style>
@@ -83,6 +88,12 @@
   <button class="bottone" id="aggiorna"><span>Aggiorna a questa versione</span></button>
   <button class="bottone secondario" id="disinstalla"><span>Disinstalla…</span></button>
   <p class="tenue" style="margin:10px 0 0">Per disinstallare serve il consenso del genitore nell'app EduWISP Genitore.</p>
+</section>
+
+<section class="carta" id="diagnosi" hidden>
+  <h2>Stato del servizio</h2>
+  <dl id="righe"></dl>
+  <button class="bottone secondario" id="ricontrolla"><span>Controlla di nuovo</span></button>
 </section>
 
 <div class="esito" id="esito" role="status" hidden></div>
@@ -126,7 +137,39 @@ async function carica() {
   $("caricamento").hidden = true;
   $(s.installato ? "installato" : "nuovo").hidden = false;
   if (!s.installato) $("codice").focus();
+  else diagnosi().catch(() => {});
 }
+
+function ora(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("it-IT") + " " + d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+async function diagnosi() {
+  const r = await (await fetch("diagnosi", { cache: "no-store" })).json();
+  const righe = [];
+  const attivo = r.servizio === "RUNNING";
+  righe.push(["Servizio", attivo ? "attivo" : (r.servizio || "non trovato"), attivo]);
+  if (r.errore) righe.push(["Risposta", r.errore, false]);
+  if (r.diagnosi) {
+    const d = r.diagnosi;
+    righe.push(["Versione in uso", d.versione, null]);
+    righe.push(["Avviato", ora(d.avviato), null]);
+    righe.push(["Collegato", d.collegato ? "sì, " + d.server : "no", d.collegato]);
+    righe.push(["Ultimo contatto", d.ultimo_contatto ? ora(d.ultimo_contatto) : "mai", !!d.ultimo_contatto && !d.ultimo_errore]);
+    if (d.ultimo_errore) righe.push(["Errore", d.ultimo_errore + " (dalle " + ora(d.errore_dal) + ")", false]);
+  }
+  const dl = $("righe"); dl.textContent = "";
+  for (const [k, v, ok] of righe) {
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd"); dd.textContent = v;
+    if (ok === true) dd.className = "si"; else if (ok === false) dd.className = "no";
+    dl.append(dt, dd);
+  }
+  $("diagnosi").hidden = false;
+}
+$("ricontrolla").onclick = () => diagnosi().catch(() => {});
 
 $("installa").onclick = async () => {
   if (await chiama("installa", { server: $("server").value, codice: $("codice").value }, $("installa"))) {

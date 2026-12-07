@@ -2,6 +2,10 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.0-alpha.9
+
+- Diagnosi: gli errori di collegamento con il server vanno nel registro (prima erano ignorati in silenzio), ogni errore fatale vi finisce con il punto esatto, e la finestra del doppio clic mostra «Stato del servizio» (attivo, versione in uso, ultimo contatto con il server, ultimo errore). / *Diagnostics: server errors and crashes logged; service status shown in the double-click window.*
+
 ### 0.1.0-alpha.8
 
 - L'eseguibile ha l'icona EduWISP, il nome e la versione nelle proprietà del file, e un manifesto (Windows 10+, nitido sugli schermi ad alta risoluzione). / *Executable icon, version info and manifest.*
