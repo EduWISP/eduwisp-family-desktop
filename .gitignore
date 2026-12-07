@@ -2,3 +2,4 @@ eduwisp-figlio.exe.ed25519
 *.exe
 /figlio
 uscita/
+*.syso

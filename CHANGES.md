@@ -2,6 +2,10 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.0-alpha.8
+
+- L'eseguibile ha l'icona EduWISP, il nome e la versione nelle proprietà del file, e un manifesto (Windows 10+, nitido sugli schermi ad alta risoluzione). / *Executable icon, version info and manifest.*
+
 ### 0.1.0-alpha.7
 
 - Corretto: la finestra dell'installatore restava vuota («127.0.0.1 ha rifiutato la connessione») perché l'installatore si chiudeva quando Edge passava la finestra a un altro suo processo; ora resta acceso finché la finestra è aperta. Stessa correzione per riconoscere la finestra dell'icona. / *Fixed: installer window was empty because Edge hands the window to another process.*

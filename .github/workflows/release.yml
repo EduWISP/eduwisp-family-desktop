@@ -19,6 +19,8 @@ jobs:
         with:
           go-version: "1.24"
       - run: go test ./...
+      # Icona, manifesto e versione dentro l'eseguibile (winres/winres.json).
+      - run: go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --product-version "${{ github.ref_name }}" --file-version "${{ github.ref_name }}"
       - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio.exe .
       - uses: actions/upload-artifact@v4
         with:

@@ -43,6 +43,8 @@ eduwisp-figlio installa https://family.example.org CODICE
 Dal codice, su qualsiasi sistema con Go ≥ 1.24:
 
 ```bash
+# Facoltativo: icona, manifesto e versione nell'eseguibile (da winres/winres.json)
+go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio.exe .
 go test ./...
 ```
