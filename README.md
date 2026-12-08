@@ -1,8 +1,10 @@
 <p align="center"><img src="https://raw.githubusercontent.com/EduWISP/.github/main/branding/eduwisp-mark.svg" alt="EduWISP" height="72"></p>
 
-# eduwisp-family-windows
+# eduwisp-family-desktop
 
-**EduWISP Controllo familiare per Windows** · *Family control for Windows*
+**EduWISP Controllo familiare per computer** · *Family control for desktop computers*
+
+Oggi per **Windows**; **Linux** (Ubuntu e Debian con GNOME) e **macOS** sono in preparazione, con la stessa logica comune. Il repository si chiamava `eduwisp-family-windows`. / *Windows today; Linux (Ubuntu/Debian GNOME) and macOS in progress. Formerly `eduwisp-family-windows`.*
 
 Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/decisioni/0024-controllo-familiare-completo/)) sul **computer Windows** del figlio: le stesse regole del telefono (tempo al giorno, pausa, notte, app bloccate, tempo extra), decise dal genitore nell'app EduWISP Genitore.
 
@@ -64,6 +66,21 @@ go test ./...
 | `installatore_windows.go`, `risorse/installa.html` | Finestra del doppio clic: installa, aggiorna, disinstalla |
 | `riepilogo.go` | Tempo e programmi di oggi mostrati nella finestra; con test |
 | `installa.go` | Installazione e disinstalazione con consenso |
+
+## Privacy
+
+Il programma è sempre visibile (icona accanto all'orologio) e invia dati **solo al server della famiglia indicato durante l'installazione** (per esempio `family.eduwisp.org`, o un server EduWISP Family della famiglia stessa): nome del computer, tempo d'uso di oggi per programma, elenco dei programmi usati, stato delle protezioni, versione e richieste di tempo. La posizione il computer non la invia mai. Per gli aggiornamenti legge l'elenco delle release da GitHub ([informativa di GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)) e installa solo file firmati, dopo l'autorizzazione del genitore ([ADR-0034](https://eduwisp.org/docs/decisioni/0034-aggiornamenti-automatici/)). Nessun altro sistema riceve informazioni. Informativa del servizio: [eduwisp.org](https://eduwisp.org).
+
+🇬🇧 *The program is always visible and sends data **only to the family server chosen at installation**: computer name, today's usage per program, list of programs used, protection status, version and time requests (never location). It reads the release list from GitHub for updates and installs only signed files after the parent's approval. No other system receives information.*
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) *(richiesta in corso / application pending)*.
+
+- Autori e revisori / *Committers and reviewers*: [membri dell'organizzazione EduWISP](https://github.com/orgs/EduWISP/people)
+- Approvatori / *Approvers*: [proprietari dell'organizzazione EduWISP](https://github.com/orgs/EduWISP/people?query=role%3Aowner) (Michele Salerno)
+
+Ogni release è costruita dalla CI di GitHub a partire da questo repository e firmata solo dopo l'approvazione manuale di un approvatore. Gli aggiornamenti automatici sono firmati anche con la chiave Ed25519 del progetto. / *Every release is built by GitHub Actions from this repository and signed only after manual approval.*
 
 ## Licenza / License
 

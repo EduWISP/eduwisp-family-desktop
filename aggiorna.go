@@ -24,7 +24,7 @@ import (
 // vale solo se la sua firma .ed25519 si verifica con questa chiave.
 const ChiavePubblicaAggiornamenti = "UXH6J0VqlcZFuMwmpeOSu6FG84QhqU1F1EbhgOYc5X8="
 
-const RepoAggiornamenti = "EduWISP/eduwisp-family-windows"
+const RepoAggiornamenti = "EduWISP/eduwisp-family-desktop"
 
 type releaseGitHub struct {
 	Tag        string `json:"tag_name"`

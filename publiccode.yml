@@ -1,8 +1,8 @@
 # publiccode.yml — metadati per il catalogo Developers Italia / metadata for the Developers Italia catalogue
 publiccodeYmlVersion: "0"
 
-name: eduwisp-family-windows
-url: "https://github.com/EduWISP/eduwisp-family-windows"
+name: eduwisp-family-desktop
+url: "https://github.com/EduWISP/eduwisp-family-desktop"
 landingURL: "https://eduwisp.org/docs/"
 platforms:
   - windows
