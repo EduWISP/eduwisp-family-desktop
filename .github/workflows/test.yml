@@ -26,7 +26,12 @@ jobs:
   # Su un Mac vero: test, script dell'icona e della finestra, poi installazione completa contro un
   # server finto (solo dati di esempio) e una schermata per vedere l'icona nella barra dei menu.
   mac:
-    runs-on: macos-latest
+    # macos-latest (Apple Silicon) a volte resta in coda per mancanza di Mac liberi.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-13]
+    runs-on: ${{ matrix.mac }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -52,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: prova-mac
+          name: prova-${{ matrix.mac }}
           path: |
             schermata-mac.png
             server.log

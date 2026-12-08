@@ -4,7 +4,7 @@
 
 **EduWISP Controllo familiare per computer** · *Family control for desktop computers*
 
-Per **Windows** e **Linux** (Ubuntu e Debian con GNOME); **macOS** è in preparazione, con la stessa logica comune. Il repository si chiamava `eduwisp-family-windows`. / *Windows and Linux (Ubuntu/Debian GNOME); macOS in progress. Formerly `eduwisp-family-windows`.*
+Per **Windows**, **Linux** (Ubuntu e Debian con GNOME) e **Mac** (macOS 13 e successivi, versione di prova non ancora firmata da Apple), con la stessa logica comune. Il repository si chiamava `eduwisp-family-windows`. / *Windows, Linux (Ubuntu/Debian GNOME) and Mac (macOS 13+, preview, not yet Apple-signed). Formerly `eduwisp-family-windows`.*
 
 Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/decisioni/0024-controllo-familiare-completo/)) sul **computer Windows** del figlio: le stesse regole del telefono (tempo al giorno, pausa, notte, app bloccate, tempo extra), decise dal genitore nell'app EduWISP Genitore.
 
@@ -36,6 +36,19 @@ Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/dec
 
 *Linux: systemd root service, agent in the GNOME session talking over a Unix socket (peer checked with SO_PEERCRED), and a GNOME Shell extension for the focused window (required on Wayland) and the top-bar indicator. The child account must not have sudo.*
 
+### Mac (macOS 13 e successivi)
+
+- Lo stesso programma, `eduwisp-figlio-darwin-arm64` (Apple Silicon) o `-amd64` (Intel), installato in `/Library/EduWISP/Figlio`; i dati, leggibili solo da `root`, in `/Library/Application Support/EduWISP/Figlio`.
+- **Servizio** come `root` (LaunchDaemon `org.eduwisp.figlio`): stesse regole, stesso conto del tempo, stessi aggiornamenti firmati e autorizzati dal genitore. launchd lo riavvia se si ferma; si ferma per sempre solo con la disinstallazione consentita.
+- **Agente** nella sessione del figlio (LaunchAgent `org.eduwisp.figlio.agente`, avviato a ogni accesso e riavviato se viene chiuso). Legge l'app in primo piano con `lsappinfo` e l'inattività con `ioreg`; parla con il servizio su un socket Unix, e il kernel dice al servizio quale processo c'è dall'altra parte.
+- **Icona nella barra dei menu** e **finestra di EduWISP** sono piccoli programmi JavaScript per Automazione (`osascript`, parte di macOS): niente da installare e **nessun permesso speciale** (né Accessibilità né Registrazione schermo).
+- Avvisi nel Centro Notifiche; messaggi e domande con `osascript`; blocco spegnendo lo schermo (`pmset displaysleepnow`: con «Richiedi password: subito» torna la richiesta della password); spegnimento con `shutdown`.
+- I processi di `root` e i componenti di macOS (Finder, Dock, `/System/Library`, `/usr`) non si contano e non si chiudono mai; le app in `/System/Applications` (Calcolatrice, Terminale, …) si regolano come le altre.
+- L'account del figlio deve essere **Standard**: se chi usa il Mac è amministratore, il genitore riceve un avviso. Anche l'amministratore resta sotto le regole. macOS mostra EduWISP tra gli elementi di login (Impostazioni → Generali → Elementi login): se il figlio spegne l'agente da lì, il genitore riceve l'avviso «protezione spenta».
+- **Non firmato da Apple** (per ora): va scaricato dal Terminale con `curl`, come sotto, perché macOS blocca i programmi non firmati scaricati con il browser.
+
+*Mac: root LaunchDaemon, per-user LaunchAgent, Unix socket with LOCAL_PEERPID, foreground app via lsappinfo, idle via ioreg, menu bar icon and window in JXA (no TCC permissions needed). Not Apple-signed yet: download with curl.*
+
 La posizione non viene raccolta su computer. I dati sono cifrati dal server come per il telefono; qui si conservano solo il token del collegamento (leggibile solo da `SYSTEM`) e il conto del tempo di oggi.
 
 ## Installare / Install
@@ -63,6 +76,19 @@ sudo ./eduwisp-figlio-linux-amd64 installa https://family.example.org CODICE
 
 Poi esci e rientra nella sessione: in alto a destra compare l'icona di EduWISP. Servono `loginctl` (systemd), `zenity`, `notify-send` e `gdbus` (già presenti in Ubuntu e Debian con GNOME). Altri comandi: `eduwisp-figlio stato`, `eduwisp-figlio aggiorna [FILE]`, `sudo eduwisp-figlio disinstalla` (con il consenso del genitore).
 
+### Mac
+
+Il genitore trova il codice nell'app **EduWISP Genitore**. Sul Mac, nel Terminale, da un account amministratore (Mac Intel: `darwin-amd64` al posto di `darwin-arm64`):
+
+```bash
+V=v0.1.3-alpha.1   # la versione scelta dalla pagina delle release
+curl -LO https://github.com/EduWISP/eduwisp-family-desktop/releases/download/$V/eduwisp-figlio-darwin-arm64
+chmod +x eduwisp-figlio-darwin-arm64
+sudo ./eduwisp-figlio-darwin-arm64 installa https://family.example.org CODICE
+```
+
+L'icona di EduWISP compare subito nella barra dei menu (per gli altri utenti al prossimo accesso). Altri comandi: `eduwisp-figlio stato`, `eduwisp-figlio aggiorna [FILE]`, `sudo eduwisp-figlio disinstalla` (con il consenso del genitore).
+
 ## Costruire / Build
 
 Dal codice, su qualsiasi sistema con Go ≥ 1.24:
@@ -84,12 +110,18 @@ go test ./...
 | `api.go` | Client di `/api/family/v1/telefono/…` |
 | `conteggio.go` | Tempo di oggi, giorno nuovo, stato su disco |
 | `win.go` | Chiamate dirette a Windows (servizio, sessioni, canale) |
-| `servizio.go` | Il servizio e l'agente (comuni a Windows e Linux) |
+| `servizio.go` | Il servizio e l'agente (comuni a Windows, Linux e Mac) |
+| `unix_comune.go`, `comandi_unix.go` | Comuni a Linux e Mac: canale, servizio, chiusura dei programmi, comandi |
 | `servizio_windows.go` | Le parti del servizio proprie di Windows |
 | `sistema_linux.go` | Linux: sessioni (logind), processi, socket, systemd, messaggi |
 | `agente_linux.go` | Linux: programma in primo piano, icona dell'estensione, avvisi, finestra |
 | `installa_linux.go`, `main_linux.go` | Linux: installazione, disinstallazione, comandi |
 | `estensione/figlio@eduwisp.org/` | Estensione di GNOME Shell (primo piano e icona in alto) |
+| `sistema_darwin.go`, `testi_mac.go` | Mac: console, processi dal kernel, launchd, messaggi |
+| `agente_darwin.go`, `nomi_darwin.go` | Mac: app in primo piano, inattività, icona, finestra, nomi delle app |
+| `installa_darwin.go`, `main_darwin.go` | Mac: installazione e comandi |
+| `risorse/mac/icona.js`, `risorse/mac/finestra.js` | Mac: icona nella barra dei menu e finestra (JXA) |
+| `ci/server-finto.py` | Server finto per la prova sul Mac della CI (dati di esempio) |
 | `avvisi.go` | Avvisi a 10 e 5 minuti e preavviso di 2 minuti; con test |
 | `icona_windows.go` | Icona accanto all'orologio e apertura della finestra |
 | `finestra.go`, `risorse/finestra.html` | La finestra per chiedere tempo o un programma |
