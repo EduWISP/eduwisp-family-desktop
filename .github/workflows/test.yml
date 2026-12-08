@@ -54,11 +54,27 @@ jobs:
       - name: Schermata della barra dei menu
         if: always()
         run: screencapture -x schermata-mac.png || true
+      - name: Finestra di EduWISP (come il clic su «Apri EduWISP»)
+        if: always()
+        run: |
+          touch ~/Library/Caches/org.eduwisp.figlio/apri
+          sleep 10
+          screencapture -x schermata-finestra.png || true
+          ps -axo pid,command | grep -v grep | grep finestra.js || echo "finestra non aperta"
+      - name: App nuova (Calcolatrice) chiusa con un messaggio
+        if: always()
+        run: |
+          osascript -e 'tell application "System Events" to keystroke "w" using command down' || true
+          open -a Calculator
+          sleep 12
+          screencapture -x schermata-app-nuova.png || true
+          pgrep -x Calculator && echo "Calcolatrice ancora aperta" || echo "Calcolatrice chiusa"
+          sudo tail -5 "/Library/Application Support/EduWISP/Figlio/registro.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: prova-${{ matrix.mac }}
           path: |
-            schermata-mac.png
+            schermata-*.png
             server.log
           retention-days: 7

@@ -5,7 +5,7 @@ import datetime
 import http.server
 import json
 
-REGOLE = {"versione": 1, "figlio": "Prova", "limite_giornaliero": 30, "approva_nuove": False}
+REGOLE = {"versione": 1, "figlio": "Prova", "limite_giornaliero": 30, "approva_nuove": True, "app_approvate": ["safari"]}
 
 
 class Gestore(http.server.BaseHTTPRequestHandler):
