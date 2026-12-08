@@ -43,20 +43,21 @@ type Risposta struct {
 }
 
 type servizio struct {
-	conf    Configurazione
-	api     *Api
-	stato   *Stato
-	exe     string
-	mu      sync.Mutex
-	ultima  time.Time // ultima segnalazione dell'agente
-	pid     uint32
-	sess    uint32
-	inatt   uint32
-	avvisi  map[string]time.Time
-	mAvvisi sync.Mutex
-	pronto  bool
-	rimuovi bool
-	aggDisp *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
+	conf             Configurazione
+	api              *Api
+	stato            *Stato
+	exe              string
+	mu               sync.Mutex
+	ultima           time.Time // ultima segnalazione dell'agente
+	agenteAssenteDal time.Time // da quando manca l'agente in una sessione aperta
+	pid              uint32
+	sess             uint32
+	inatt            uint32
+	avvisi           map[string]time.Time
+	mAvvisi          sync.Mutex
+	pronto           bool
+	rimuovi          bool
+	aggDisp          *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
 	// Ultimo controllo dell'account di chi usa il PC: nil finché non c'è stato nessuno.
 	accountStandard *bool
 	// Diagnosi: avvio, ultimo contatto riuscito con il server e ultimo errore.
@@ -299,6 +300,17 @@ func (s *servizio) protezioni() map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	agente := sess == nessunaSessione || !SessioneAttiva(sess) || time.Since(s.ultima) < 30*time.Second
+	// Accesso, uscita, spegnimento e aggiornamento lasciano la sessione senza icona per qualche
+	// secondo: non è una protezione spenta. Lo diventa solo se manca per più di 90 secondi.
+	switch {
+	case agente:
+		s.agenteAssenteDal = time.Time{}
+	case s.agenteAssenteDal.IsZero():
+		s.agenteAssenteDal = time.Now()
+		agente = true
+	default:
+		agente = time.Since(s.agenteAssenteDal) < 90*time.Second
+	}
 	p := map[string]bool{"service": true, "agent": agente}
 	if s.accountStandard != nil {
 		p["standard_account"] = *s.accountStandard
