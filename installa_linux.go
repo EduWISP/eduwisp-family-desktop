@@ -35,6 +35,7 @@ ExecStart=/usr/lib/eduwisp-figlio/eduwisp-figlio servizio
 Restart=always
 RestartSec=2
 RestartPreventExitStatus=7
+SuccessExitStatus=7
 
 [Install]
 WantedBy=multi-user.target

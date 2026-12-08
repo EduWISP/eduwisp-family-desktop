@@ -155,6 +155,7 @@ func Servizio() {
 		}
 		_ = caricaJSON(FileStato(), s.stato)
 		s.stato.TogliSistema()
+		s.stato.AggiornaNomi(NomeLeggibile)
 		s.api = NuovaApi(s.conf.Server, s.conf.Token)
 		s.ciclo(fermati)
 	})
@@ -372,7 +373,11 @@ func (s *servizio) spegnimento(adesso time.Time) {
 		}
 		if s.avvisa(chiave, 24*time.Hour) {
 			minuti := int((manca + 59*time.Second) / time.Minute)
-			testo := fmt.Sprintf("Il genitore ha chiesto di spegnere il computer alle %s (tra %d minuti).\n\nSalva subito quello che hai aperto: quello che non è salvato andrà perso.", t.Local().Format("15:04"), minuti)
+			tra := fmt.Sprintf("tra %d minuti", minuti)
+			if minuti == 1 {
+				tra = "tra 1 minuto"
+			}
+			testo := fmt.Sprintf("Il genitore ha chiesto di spegnere il computer alle %s (%s).\n\nSalva subito quello che hai aperto: quello che non è salvato andrà perso.", t.Local().Format("15:04"), tra)
 			go Messaggio(sess, "EduWISP", testo, false, 60)
 		}
 	case SpegniOra:
@@ -498,8 +503,10 @@ func (s *servizio) cliente(f io.ReadWriter, pid uint32) {
 	risposta := Risposta{Ok: true}
 	switch m.Tipo {
 	case "uso":
-		// Il processo deve stare nella stessa sessione dell'agente: niente segnalazioni per conto d'altri.
-		if ps, ok := SessioneDi(m.Pid); ok && ps == sess {
+		// Il processo deve stare nella stessa sessione dell'agente (niente segnalazioni per conto
+		// d'altri) e quella sessione deve essere davanti allo schermo: l'agente rimasto da una
+		// sessione chiusa non deve coprire quello di chi c'è adesso.
+		if ps, ok := SessioneDi(m.Pid); ok && ps == sess && sess == SessioneConsole() {
 			s.mu.Lock()
 			s.pid, s.sess, s.inatt, s.cieco, s.ultima = m.Pid, sess, m.Inattivo, m.Cieco, time.Now()
 			s.mu.Unlock()

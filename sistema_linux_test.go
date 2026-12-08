@@ -162,3 +162,19 @@ func TestUnSoloAgente(t *testing.T) {
 	}
 	bloccoAgente = primo
 }
+
+func TestNomiDalMenu(t *testing.T) {
+	dir := t.TempDir()
+	scrivi := func(nome, testo string) {
+		if err := os.WriteFile(filepath.Join(dir, nome), []byte(testo), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scrivi("calc.desktop", "[Desktop Entry]\nName=Calculator\nName[it]=Calcolatrice\nExec=gnome-calculator\n[Desktop Action nuova]\nName=Altro\n")
+	scrivi("steam.desktop", "[Desktop Entry]\nName=Steam\nExec=env STEAM_X=1 /usr/games/steam %U\n")
+	scrivi("app.desktop", "[Desktop Entry]\nName=App\nExec=/usr/bin/flatpak run org.app\n")
+	m := leggiMenu([]string{dir})
+	if m["gnome-calculator"] != "Calcolatrice" || m["steam"] != "Steam" || len(m) != 2 {
+		t.Errorf("menu: %v", m)
+	}
+}

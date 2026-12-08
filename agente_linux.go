@@ -143,7 +143,8 @@ func NostraFinestra(pid uint32) bool {
 	muDesktop.Lock()
 	titolo := ultimoTitolo
 	muDesktop.Unlock()
-	if !strings.HasPrefix(titolo, titoloFinestra) {
+	// Mentre carica, il browser mostra l'indirizzo al posto del titolo della pagina.
+	if !strings.HasPrefix(titolo, titoloFinestra) && !strings.HasPrefix(titolo, "127.0.0.1:") {
 		return false
 	}
 	// Il browser può mostrare la finestra in un suo processo figlio.
@@ -233,7 +234,8 @@ func apriFinestra(url string) {
 	for _, b := range []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser", "microsoft-edge"} {
 		if p, err := exec.LookPath(b); err == nil {
 			cmd = exec.Command(p, "--app="+url, "--user-data-dir="+profilo, "--window-size=440,780",
-				"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync")
+				"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
+				"--password-store=basic") // niente portachiavi: con l'accesso automatico chiederebbe una password
 			break
 		}
 	}
@@ -305,7 +307,7 @@ func AvviaInterfaccia() {
 			_ = os.Remove(richiesta)
 			go apriFinestra(url)
 		}
-		if adesso.Sub(ultimaEstensione) >= time.Minute {
+		if AgenteCieco() && adesso.Sub(ultimaEstensione) >= time.Minute {
 			ultimaEstensione = adesso
 			go abilitaEstensione()
 		}
@@ -353,7 +355,26 @@ func AgenteCieco() bool { return senzaVista.Load() }
 
 // AgenteDaChiudere: dopo un aggiornamento o una disinstallazione l'agente vecchio si chiude
 // (il servizio ne avvia uno nuovo).
+// Si chiude anche quando l'utente non ha più una sessione aperta (è uscito).
 func AgenteDaChiudere(iniziale string) bool {
 	attuale, err := os.Readlink("/proc/self/exe")
-	return err != nil || attuale != iniziale
+	if err != nil || attuale != iniziale {
+		return true
+	}
+	if time.Since(ultimoControlloUtente) < 30*time.Second {
+		return false
+	}
+	ultimoControlloUtente = time.Now()
+	out, err := exec.Command("loginctl", "show-user", strconv.Itoa(os.Getuid()), "-p", "State").Output()
+	stato := proprieta(string(out))["State"]
+	if err != nil || stato == "active" || stato == "online" {
+		utenteAssenteDal = time.Time{}
+		return false
+	}
+	if utenteAssenteDal.IsZero() {
+		utenteAssenteDal = time.Now()
+	}
+	return time.Since(utenteAssenteDal) > time.Minute
 }
+
+var ultimoControlloUtente, utenteAssenteDal time.Time
