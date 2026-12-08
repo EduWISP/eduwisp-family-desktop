@@ -76,4 +76,6 @@ jobs:
             --title "EduWISP Controllo familiare $TAG" \
             --notes "Versione alpha: solo dati di esempio, non per la produzione. Va firmata con la chiave degli aggiornamenti prima dell'uso (eduwisp-figlio.exe.ed25519).
 
-          Alpha: example data only; must be signed before use."
+          Alpha: example data only; must be signed before use.
+
+          Code signing policy: free code signing provided by SignPath.io, certificate by SignPath Foundation — https://github.com/EduWISP/eduwisp-family-desktop#code-signing-policy"
