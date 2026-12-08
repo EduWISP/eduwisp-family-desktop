@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -72,7 +73,7 @@ func TestVerificaFileRifiutaUnFileNonFirmato(t *testing.T) {
 			fmt.Fprint(w, base64.StdEncoding.EncodeToString(make([]byte, 64)))
 			return
 		}
-		fmt.Fprintf(w, `[{"tag_name":"v9.0.0","assets":[{"name":"eduwisp-figlio.exe.ed25519","browser_download_url":"%s/firma"}]}]`, srv.URL)
+		fmt.Fprintf(w, `[{"tag_name":"v9.0.0","assets":[{"name":"%s.ed25519","browser_download_url":"%s/firma"}]}]`, NomeFileRelease(), srv.URL)
 	}))
 	defer srv.Close()
 	prima := urlReleases
@@ -105,5 +106,12 @@ func TestSuffissiVersione(t *testing.T) {
 		if PiuRecente(c.a, c.b) != c.ok {
 			t.Errorf("PiuRecente(%s, %s) dovrebbe essere %v", c.a, c.b, c.ok)
 		}
+	}
+}
+
+func TestNomeFileRelease(t *testing.T) {
+	n := NomeFileRelease()
+	if runtime.GOOS == "windows" && n != "eduwisp-figlio.exe" || runtime.GOOS != "windows" && n != "eduwisp-figlio-"+runtime.GOOS+"-"+runtime.GOARCH {
+		t.Errorf("nome del file nella release: %q", n)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,28 @@ import (
 const ChiavePubblicaAggiornamenti = "UXH6J0VqlcZFuMwmpeOSu6FG84QhqU1F1EbhgOYc5X8="
 
 const RepoAggiornamenti = "EduWISP/eduwisp-family-desktop"
+
+// NomeFileRelease: il programma di questo sistema tra i file di una release. Windows tiene il nome
+// di sempre (i PC già installati cercano quello); gli altri hanno sistema e processore nel nome.
+func NomeFileRelease() string {
+	if runtime.GOOS == "windows" {
+		return "eduwisp-figlio.exe"
+	}
+	return "eduwisp-figlio-" + runtime.GOOS + "-" + runtime.GOARCH
+}
+
+// NomeSistema: per l'intestazione User-Agent e i messaggi.
+func NomeSistema() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "Windows"
+	case "darwin":
+		return "macOS"
+	case "linux":
+		return "Linux"
+	}
+	return runtime.GOOS
+}
 
 type releaseGitHub struct {
 	Tag        string `json:"tag_name"`
@@ -126,7 +149,7 @@ const (
 
 func scarica(client *http.Client, url, accept string, limite int64) ([]byte, error) {
 	req, _ := http.NewRequest("GET", url, nil)
-	req.Header.Set("User-Agent", "EduWISP-Figlio-Windows/"+Versione)
+	req.Header.Set("User-Agent", "EduWISP-Figlio-"+NomeSistema()+"/"+Versione)
 	req.Header.Set("Accept", accept)
 	res, err := client.Do(req)
 	if err != nil {
@@ -163,7 +186,7 @@ func VerificaFile(exe []byte) (string, error) {
 			continue
 		}
 		for _, a := range r.Assets {
-			if a.Name != "eduwisp-figlio.exe.ed25519" {
+			if a.Name != NomeFileRelease()+".ed25519" {
 				continue
 			}
 			firmaTxt, err := scarica(client, a.URL, acceptFile, 1024)
@@ -199,10 +222,10 @@ func Controlla(destinazione string) (*Aggiornamento, error) {
 		}
 		var exeURL, firmaURL string
 		for _, a := range r.Assets {
-			if a.Name == "eduwisp-figlio.exe" {
+			if a.Name == NomeFileRelease() {
 				exeURL = a.URL
 			}
-			if a.Name == "eduwisp-figlio.exe.ed25519" {
+			if a.Name == NomeFileRelease()+".ed25519" {
 				firmaURL = a.URL
 			}
 		}

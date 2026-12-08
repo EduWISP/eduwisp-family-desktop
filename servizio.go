@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
 
-//go:build windows
+//go:build windows || linux
 
 package main
 
@@ -13,14 +13,12 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -29,6 +27,9 @@ type Segnalazione struct {
 	Tipo     string `json:"tipo"` // "uso", "rimozione", "riepilogo", "chiedi" oppure "aggiorna"
 	Pid      uint32 `json:"pid"`
 	Inattivo uint32 `json:"inattivo"`
+	// L'agente non riesce a vedere il programma in primo piano (su Linux: estensione di GNOME
+	// spenta con Wayland). Il tempo conta comunque e il genitore riceve un avviso.
+	Cieco bool `json:"cieco,omitempty"`
 	// Solo per "chiedi": la richiesta fatta dalla finestra dell'icona.
 	Richiesta *Richiesta `json:"richiesta,omitempty"`
 	// Solo per "aggiorna": il programma nuovo scaricato a mano.
@@ -53,6 +54,7 @@ type servizio struct {
 	agenteAssenteDal time.Time // da quando manca l'agente in una sessione aperta
 	pid              uint32
 	sess             uint32
+	cieco            bool
 	inatt            uint32
 	avvisi           map[string]time.Time
 	mAvvisi          sync.Mutex
@@ -134,7 +136,7 @@ func registro() {
 	}
 }
 
-// Servizio: il cuore del controllo, come SYSTEM.
+// Servizio: il cuore del controllo, come SYSTEM (Windows) o root (Linux).
 func Servizio() {
 	registro()
 	err := AvviaServizio(NomeServizio, func(fermati <-chan struct{}) {
@@ -267,7 +269,7 @@ func (s *servizio) controllaAggiornamenti() {
 	s.mu.Lock()
 	gia := s.aggDisp
 	s.mu.Unlock()
-	nuovo := CartellaProgramma() + `\eduwisp-figlio.exe.nuovo`
+	nuovo := filepath.Join(CartellaProgramma(), NomeEseguibile+".nuovo")
 	agg, err := Controlla(nuovo)
 	if err != nil {
 		log.Printf("controllo aggiornamenti: %v", err)
@@ -300,7 +302,7 @@ func (s *servizio) protezioni() map[string]bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	agente := sess == nessunaSessione || !SessioneAttiva(sess) || time.Since(s.ultima) < 30*time.Second
+	agente := sess == nessunaSessione || !SessioneAttiva(sess) || time.Since(s.ultima) < 30*time.Second && !s.cieco
 	// Accesso, uscita, spegnimento e aggiornamento lasciano la sessione senza icona per qualche
 	// secondo: non è una protezione spenta. Lo diventa solo se manca per più di 90 secondi.
 	switch {
@@ -322,16 +324,21 @@ func (s *servizio) protezioni() map[string]bool {
 // conta: due secondi al programma in primo piano, se il figlio sta usando il PC.
 func (s *servizio) conta(adesso time.Time) {
 	s.mu.Lock()
-	pid, sess, inatt, fresca := s.pid, s.sess, s.inatt, adesso.Sub(s.ultima) < 6*time.Second
+	pid, sess, inatt, cieco, fresca := s.pid, s.sess, s.inatt, s.cieco, adesso.Sub(s.ultima) < 6*time.Second
 	s.mu.Unlock()
 	if !fresca || inatt > 300 || sess != SessioneConsole() || !SessioneAttiva(sess) {
+		return
+	}
+	if cieco {
+		// Non si sa quale programma: il tempo conta per il computer (e per il limite di oggi).
+		s.stato.Conta("computer", "Computer", 2, adesso)
 		return
 	}
 	percorso, err := PercorsoDi(pid)
 	if err != nil {
 		return
 	}
-	if DiSistema(percorso, CartellaWindows()) {
+	if DiSistemaQui(percorso) {
 		return
 	}
 	p := Programma(percorso)
@@ -372,7 +379,7 @@ func (s *servizio) spegnimento(adesso time.Time) {
 		s.stato.SegnaSpento(alle)
 		_ = s.stato.Salva(FileStato())
 		log.Printf("spegnimento chiesto dal genitore per le %s", t.Local().Format("15:04"))
-		if err := exec.Command("shutdown.exe", "/s", "/f", "/t", "0", "/c", "Spegnimento chiesto dal genitore (EduWISP)").Run(); err != nil {
+		if err := SpegniComputer(); err != nil {
 			log.Printf("spegnimento non riuscito: %v", err)
 		}
 	case SpegniScaduto:
@@ -400,8 +407,8 @@ func (s *servizio) applica(adesso time.Time) {
 		return
 	}
 	percorso, err := PercorsoDi(pid)
-	// Un componente di Windows non si chiude mai: alcuni sono critici (csrss.exe).
-	if err != nil || DiSistema(percorso, CartellaWindows()) {
+	// Un componente del sistema non si chiude mai: alcuni sono critici (csrss.exe, gnome-shell).
+	if err != nil || DiSistemaQui(percorso) {
 		return
 	}
 	p := Programma(percorso)
@@ -457,12 +464,8 @@ func (s *servizio) agente() {
 	if sess == nessunaSessione || !SessioneAttiva(sess) {
 		return
 	}
-	for _, p := range Processi() {
-		if p.Nome == "eduwisp-figlio.exe" {
-			if ps, ok := SessioneDi(p.Pid); ok && ps == sess {
-				return
-			}
-		}
+	if AgenteAttivo(sess) {
+		return
 	}
 	if s.avvisa("avvio-agente", 10*time.Second) {
 		if err := AvviaNellaSessione(sess, s.exe, "agente"); err != nil {
@@ -472,33 +475,10 @@ func (s *servizio) agente() {
 }
 
 // canale: riceve le segnalazioni dell'agente; accetta solo il nostro programma.
-func (s *servizio) canale() {
-	sa, err := sicurezzaCanale()
-	if err != nil {
-		log.Printf("canale: %v", err)
-		return
-	}
-	for {
-		h, err := NuovoCanale(sa)
-		if err != nil {
-			log.Printf("canale: %v", err)
-			time.Sleep(time.Second)
-			continue
-		}
-		go s.cliente(h)
-	}
-}
+func (s *servizio) canale() { AscoltaCanale(s.cliente) }
 
-func (s *servizio) cliente(h syscall.Handle) {
-	// Il canale si chiude una volta sola, con f.Close: chiuderlo anche a mano lasciava a Go una
-	// seconda chiusura (alla pulizia della memoria) che poteva colpire un canale nuovo con lo
-	// stesso numero, e la sua risposta andava persa («I/O operation aborted», EOF).
-	f := os.NewFile(uintptr(h), "canale")
-	defer func() {
-		ScollegaCanale(h)
-		_ = f.Close()
-	}()
-	pid := ClienteDelCanale(h)
+// cliente: una segnalazione dal processo [pid], una risposta.
+func (s *servizio) cliente(f io.ReadWriter, pid uint32) {
 	percorso, err := PercorsoDi(pid)
 	nostro := err == nil && strings.EqualFold(percorso, s.exe)
 	sess, _ := SessioneDi(pid)
@@ -521,7 +501,7 @@ func (s *servizio) cliente(h syscall.Handle) {
 		// Il processo deve stare nella stessa sessione dell'agente: niente segnalazioni per conto d'altri.
 		if ps, ok := SessioneDi(m.Pid); ok && ps == sess {
 			s.mu.Lock()
-			s.pid, s.sess, s.inatt, s.ultima = m.Pid, sess, m.Inattivo, time.Now()
+			s.pid, s.sess, s.inatt, s.cieco, s.ultima = m.Pid, sess, m.Inattivo, m.Cieco, time.Now()
 			s.mu.Unlock()
 		}
 	case "rimozione":
@@ -553,7 +533,7 @@ func (s *servizio) aggiornaAMano(file string) Risposta {
 	if s.conf.Token == "" {
 		return Risposta{Messaggio: "Questo computer non è collegato a un genitore."}
 	}
-	if file == "" || !strings.EqualFold(filepath.Ext(file), ".exe") {
+	if file == "" || !strings.EqualFold(filepath.Ext(file), EstensioneEseguibile) {
 		return Risposta{Messaggio: "File non valido."}
 	}
 	if !s.avvisa("aggiorna-a-mano", 30*time.Second) {
@@ -573,7 +553,7 @@ func (s *servizio) aggiornaAMano(file string) Risposta {
 		log.Printf("aggiornamento a mano rifiutato: %v", err)
 		return Risposta{Messaggio: err.Error()}
 	}
-	nuovo := CartellaProgramma() + `\eduwisp-figlio.exe.nuovo`
+	nuovo := filepath.Join(CartellaProgramma(), NomeEseguibile+".nuovo")
 	if err := os.WriteFile(nuovo, dati, 0o755); err != nil {
 		return Risposta{Messaggio: "Non riesco a preparare l'aggiornamento: " + err.Error()}
 	}
@@ -654,28 +634,31 @@ func (s *servizio) chiediRimozione() Risposta {
 	return Risposta{Messaggio: "Serve il consenso del genitore. La richiesta è arrivata nell'app EduWISP Genitore: quando conferma, riprova."}
 }
 
-// disinstalla: solo con il consenso. Toglie servizio, voce di disinstallazione e dati; i file li cancella il comando.
+// disinstalla: solo con il consenso (TogliInstallazione è diversa per ogni sistema).
 func (s *servizio) disinstalla() {
 	log.Printf("disinstallazione consentita")
-	_ = exec.Command("reg", "delete", ChiaveDisinstalla, "/f").Run()
-	_ = exec.Command("icacls", CartellaProgramma(), "/reset", "/T", "/C", "/Q").Run()
-	_ = exec.Command("sc.exe", "sdset", NomeServizio, "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)").Run()
-	_ = exec.Command("sc.exe", "delete", NomeServizio).Run()
-	_ = os.RemoveAll(CartellaDati())
+	TogliInstallazione()
 }
 
 // Agente: nella sessione del figlio, ogni due secondi dice al servizio cosa è in primo piano.
 func Agente() {
-	go func() {
-		if err := AvviaIcona(); err != nil {
-			log.Printf("icona non disponibile: %v", err)
-		}
-	}()
+	if !UnicoAgente() {
+		return // c'è già un agente in questa sessione
+	}
+	go AvviaInterfaccia()
+	iniziale, _ := os.Executable()
 	for {
 		pid := PrimoPiano()
+		switch {
+		case AgenteCieco():
+			_, _ = parla(Segnalazione{Tipo: "uso", Pid: uint32(os.Getpid()), Inattivo: SecondiInattivo(), Cieco: true})
 		// La finestra di EduWISP non si segnala: non conta come uso e non va chiusa.
-		if pid != 0 && !icona.Load().NostraFinestra(pid) {
+		case pid != 0 && !NostraFinestra(pid):
 			_, _ = parla(Segnalazione{Tipo: "uso", Pid: pid, Inattivo: SecondiInattivo()})
+		}
+		if AgenteDaChiudere(iniziale) {
+			log.Printf("programma aggiornato o tolto: l'agente si chiude")
+			os.Exit(0)
 		}
 		time.Sleep(2 * time.Second)
 	}
@@ -683,7 +666,7 @@ func Agente() {
 
 func parla(m Segnalazione) (Risposta, error) {
 	var r Risposta
-	f, err := os.OpenFile(NomeCanale, os.O_RDWR, 0)
+	f, err := ApriCanale()
 	if err != nil {
 		return r, errors.New("il servizio EduWISP non risponde")
 	}
@@ -701,12 +684,12 @@ func parla(m Segnalazione) (Risposta, error) {
 }
 
 // installaAggiornamento sostituisce il programma con la versione verificata e autorizzata, poi esce:
-// il Gestore servizi di Windows (azione di ripristino) riavvia subito la nuova versione.
+// il Gestore servizi di Windows (azione di ripristino) o systemd riavviano subito la nuova versione.
 func (s *servizio) installaAggiornamento(agg *Aggiornamento) {
-	attuale := CartellaProgramma() + `\eduwisp-figlio.exe`
+	attuale := filepath.Join(CartellaProgramma(), NomeEseguibile)
 	vecchio := attuale + ".vecchio"
 	_ = os.Remove(vecchio)
-	// Windows permette di rinominare un eseguibile in uso: lo spostiamo e mettiamo il nuovo al suo posto.
+	// Windows e Linux permettono di rinominare un eseguibile in uso: lo spostiamo e mettiamo il nuovo al suo posto.
 	if err := os.Rename(attuale, vecchio); err != nil {
 		log.Printf("aggiornamento: impossibile spostare il vecchio programma: %v", err)
 		return
@@ -718,10 +701,10 @@ func (s *servizio) installaAggiornamento(agg *Aggiornamento) {
 	}
 	log.Printf("aggiornamento a %s installato, riavvio del servizio", agg.Versione)
 	_ = s.stato.Salva(FileStato())
-	os.Exit(1) // uscita non pulita: il Gestore servizi riavvia la nuova versione
+	os.Exit(1) // uscita non pulita: il Gestore servizi (o systemd) riavvia la nuova versione
 }
 
 // rimuoviVecchio cancella il programma lasciato da un aggiornamento precedente.
 func rimuoviVecchio() {
-	_ = os.Remove(CartellaProgramma() + `\eduwisp-figlio.exe.vecchio`)
+	_ = os.Remove(filepath.Join(CartellaProgramma(), NomeEseguibile+".vecchio"))
 }

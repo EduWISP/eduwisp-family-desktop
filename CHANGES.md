@@ -1,6 +1,11 @@
-# Changelog — eduwisp-family-windows
+# Changelog — eduwisp-family-desktop
 
 ## Non rilasciato / Unreleased
+
+### 0.1.2-alpha.1
+
+- **Linux** (Ubuntu e Debian con GNOME): servizio systemd, agente nella sessione, estensione di GNOME Shell con il tempo che resta in alto a destra e il pulsante per chiedere tempo in più, avvisi come notifiche, installazione con `sudo ./eduwisp-figlio-linux-amd64 installa`. Stesse regole e stessi aggiornamenti firmati di Windows. / *Linux support (Ubuntu/Debian GNOME).*
+- Windows: nessun cambiamento visibile; il servizio è stato diviso in una parte comune e una propria di Windows. / *Windows: internal split, no visible change.*
 
 ### 0.1.1-alpha.2
 

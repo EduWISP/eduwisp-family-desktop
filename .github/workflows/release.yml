@@ -1,8 +1,8 @@
 name: Release
 
-# Un tag v* costruisce l'eseguibile, lo fa firmare da SignPath (Authenticode, quando attivo) e lo
-# pubblica come release; poi .infra/firma-aggiornamento.py aggiunge eduwisp-figlio.exe.ed25519,
-# calcolata sul file finale già firmato (ADR-0034).
+# Un tag v* costruisce gli eseguibili (Windows e Linux), fa firmare quello di Windows da SignPath
+# (Authenticode, quando attivo) e li pubblica come release; poi .infra/firma-aggiornamento.py
+# aggiunge le firme .ed25519, calcolate sui file finali (ADR-0034).
 on:
   push:
     tags: ["v*"]
@@ -26,6 +26,16 @@ jobs:
       # Icona, manifesto e versione dentro l'eseguibile (winres/winres.json).
       - run: go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --product-version "${{ github.ref_name }}" --file-version "${{ github.ref_name }}"
       - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio.exe .
+      # Linux (Ubuntu e Debian con GNOME): un solo eseguibile per processore, senza dipendenze.
+      - run: |
+          for a in amd64 arm64; do
+            GOOS=linux GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio-linux-$a .
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eduwisp-figlio-linux
+          path: eduwisp-figlio-linux-*
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         id: non-firmato
         with:
@@ -67,14 +77,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: eduwisp-figlio
+      - uses: actions/download-artifact@v4
+        with:
+          name: eduwisp-figlio-linux
       - name: Release (versione di prova)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" eduwisp-figlio.exe --repo "$GITHUB_REPOSITORY" --prerelease \
+          gh release create "$TAG" eduwisp-figlio.exe eduwisp-figlio-linux-amd64 eduwisp-figlio-linux-arm64 --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "EduWISP Controllo familiare $TAG" \
-            --notes "Versione alpha: solo dati di esempio, non per la produzione. Va firmata con la chiave degli aggiornamenti prima dell'uso (eduwisp-figlio.exe.ed25519).
+            --notes "Versione alpha: solo dati di esempio, non per la produzione. Va firmata con la chiave degli aggiornamenti prima dell'uso (file .ed25519). Windows: eduwisp-figlio.exe. Linux (Ubuntu e Debian con GNOME): eduwisp-figlio-linux-amd64 o -arm64, con «sudo ./eduwisp-figlio-linux-amd64 installa».
 
           Alpha: example data only; must be signed before use.
 

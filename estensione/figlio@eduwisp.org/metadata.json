@@ -1,0 +1,7 @@
+{
+  "uuid": "figlio@eduwisp.org",
+  "name": "EduWISP Controllo familiare",
+  "description": "Mostra il tempo che resta e permette di chiedere tempo in più al genitore. Fa parte di EduWISP Controllo familiare: resta sempre visibile.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "url": "https://github.com/EduWISP/eduwisp-family-desktop"
+}
