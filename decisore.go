@@ -58,6 +58,11 @@ var Essenziali = map[string]bool{
 	// Linux (GNOME): questo programma, la barra in alto e le impostazioni, i file, i messaggi.
 	"eduwisp-figlio": true, "gnome-shell": true, "nautilus": true, "gnome-control-center": true,
 	"xdg-desktop-portal-gnome": true, "xdg-desktop-portal-gtk": true, "zenity": true,
+	// macOS: Finder, Dock, accesso e blocco, barra dei menu, Impostazioni, messaggi e finestra
+	// di EduWISP (osascript).
+	"finder": true, "dock": true, "loginwindow": true, "systemuiserver": true, "controlcenter": true,
+	"notificationcenter": true, "spotlight": true, "system settings": true, "system preferences": true,
+	"osascript": true, "securityagent": true, "coreservicesuiagent": true, "screensaverengine": true,
 }
 
 // ProgrammiUtenteDiWindows: stanno nella cartella di Windows ma il genitore li vede e li può

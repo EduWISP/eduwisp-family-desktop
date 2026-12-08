@@ -22,3 +22,59 @@ jobs:
       - run: GOOS=windows GOARCH=amd64 go vet -unsafeptr=false ./...
       - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio.exe .
       - run: GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null .
+
+  # Su un Mac vero: test, script dell'icona e della finestra, poi installazione completa contro un
+  # server finto (solo dati di esempio) e una schermata per vedere l'icona nella barra dei menu.
+  mac:
+    # macos-latest (Apple Silicon) a volte resta in coda per mancanza di Mac liberi.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15]
+    runs-on: ${{ matrix.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - run: go vet ./...
+      - run: go test -v -run 'Kernel|Mac|JXA|Leggi|Canale|Agente|Icona|Avvisi' ./...
+      - run: CGO_ENABLED=0 go build -trimpath -o eduwisp-figlio-darwin .
+      - name: Installazione completa contro un server finto
+        run: |
+          python3 ci/server-finto.py > server.log 2>&1 &
+          sleep 2
+          sudo ./eduwisp-figlio-darwin installa http://127.0.0.1:18765 123456
+          sleep 40
+          eduwisp-figlio stato
+          sudo launchctl print system/org.eduwisp.figlio | grep -E "state|pid" | head -3
+          ps -axo user,pid,command | grep -v grep | grep -E "eduwisp-figlio|icona.js"
+          sudo tail -20 "/Library/Application Support/EduWISP/Figlio/registro.log"
+          cat server.log | tail -15
+      - name: Schermata della barra dei menu
+        if: always()
+        run: screencapture -x schermata-mac.png || true
+      - name: Finestra di EduWISP (come il clic su «Apri EduWISP»)
+        if: always()
+        run: |
+          touch ~/Library/Caches/org.eduwisp.figlio/apri
+          sleep 10
+          screencapture -x schermata-finestra.png || true
+          ps -axo pid,command | grep -v grep | grep finestra.js || echo "finestra non aperta"
+      - name: App nuova (Calcolatrice) chiusa con un messaggio
+        if: always()
+        run: |
+          osascript -e 'tell application "System Events" to keystroke "w" using command down' || true
+          open -a Calculator
+          sleep 12
+          screencapture -x schermata-app-nuova.png || true
+          pgrep -x Calculator && echo "Calcolatrice ancora aperta" || echo "Calcolatrice chiusa"
+          sudo tail -5 "/Library/Application Support/EduWISP/Figlio/registro.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prova-${{ matrix.mac }}
+          path: |
+            schermata-*.png
+            server.log
+          retention-days: 7

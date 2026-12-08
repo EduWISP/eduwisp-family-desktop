@@ -13,12 +13,10 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"os"
 	"os/exec"
-	"os/signal"
 	"os/user"
 	"path/filepath"
 	"strconv"
@@ -232,22 +230,6 @@ func DiSistemaQui(percorso string) bool {
 	return false
 }
 
-// Termina chiude il processo: prima con garbo (può salvare), dopo 3 secondi per forza.
-// Mai un processo di root: le regole valgono per i programmi di chi usa il PC.
-func Termina(pid uint32) error {
-	if uid, ok := SessioneDi(pid); !ok || uid == 0 {
-		return errors.New("processo non chiudibile")
-	}
-	if err := syscall.Kill(int(pid), syscall.SIGTERM); err != nil {
-		return err
-	}
-	go func() {
-		time.Sleep(3 * time.Second)
-		_ = syscall.Kill(int(pid), syscall.SIGKILL)
-	}()
-	return nil
-}
-
 // AgenteAttivo: c'è già un agente di questo programma che gira come quell'utente.
 func AgenteAttivo(uid uint32) bool {
 	mio, _ := os.Executable()
@@ -406,49 +388,7 @@ func pidDelCliente(c net.Conn) uint32 {
 	return pid
 }
 
-// AscoltaCanale riceve le segnalazioni; [gestisci] riceve la connessione e il processo che l'ha aperta.
-func AscoltaCanale(gestisci func(rw io.ReadWriter, pid uint32)) {
-	_ = os.Remove(NomeCanale)
-	l, err := net.Listen("unix", NomeCanale)
-	if err != nil {
-		log.Printf("canale: %v", err)
-		return
-	}
-	// Chiunque può connettersi (l'agente gira come il figlio); il servizio poi controlla chi è.
-	_ = os.Chmod(NomeCanale, 0o666)
-	for {
-		c, err := l.Accept()
-		if err != nil {
-			log.Printf("canale: %v", err)
-			time.Sleep(time.Second)
-			continue
-		}
-		go func() {
-			defer c.Close()
-			// La verifica di un aggiornamento scaricato a mano può chiedere qualche decina di secondi.
-			_ = c.SetDeadline(time.Now().Add(3 * time.Minute))
-			gestisci(c, pidDelCliente(c))
-		}()
-	}
-}
-
-// ApriCanale: il lato dell'agente (o di un comando) per parlare con il servizio.
-func ApriCanale() (io.ReadWriteCloser, error) { return net.Dial("unix", NomeCanale) }
-
 // ----- servizio systemd -----
-
-// AvviaServizio esegue il ciclo finché systemd non chiede di fermarsi.
-func AvviaServizio(nome string, ciclo func(fermati <-chan struct{})) error {
-	segnali := make(chan os.Signal, 1)
-	signal.Notify(segnali, syscall.SIGTERM, syscall.SIGINT)
-	fermati := make(chan struct{})
-	go func() {
-		<-segnali
-		close(fermati)
-	}()
-	ciclo(fermati)
-	return nil
-}
 
 // File installati fuori dalle cartelle del programma e dei dati.
 const (
