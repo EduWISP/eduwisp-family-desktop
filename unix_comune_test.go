@@ -51,7 +51,13 @@ func TestAvvisiUnaVoltaSola(t *testing.T) {
 // Il canale porta una riga e una risposta, e il servizio sa quale processo c'è dall'altra parte.
 func TestCanaleConChiEDallAltraParte(t *testing.T) {
 	prima := NomeCanale
-	NomeCanale = filepath.Join(t.TempDir(), "canale.sock")
+	// Su macOS il percorso di un socket non supera 104 caratteri: cartella corta in /tmp.
+	dir, err := os.MkdirTemp("/tmp", "edu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	NomeCanale = filepath.Join(dir, "canale.sock")
 	defer func() { NomeCanale = prima }()
 	visto := make(chan uint32, 1)
 	go AscoltaCanale(func(rw io.ReadWriter, pid uint32) {
@@ -63,7 +69,6 @@ func TestCanaleConChiEDallAltraParte(t *testing.T) {
 		_, _ = rw.Write(append(b, '\n'))
 	})
 	var r Risposta
-	var err error
 	for i := 0; i < 50; i++ {
 		if r, err = parla(Segnalazione{Tipo: "diagnosi"}); err == nil {
 			break

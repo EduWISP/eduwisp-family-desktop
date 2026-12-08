@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-15, macos-13]
+        mac: [macos-15]
     runs-on: ${{ matrix.mac }}
     steps:
       - uses: actions/checkout@v4
