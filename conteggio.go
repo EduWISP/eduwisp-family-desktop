@@ -65,7 +65,8 @@ func (s *Stato) Conta(p, nome string, secondi int64, adesso time.Time) {
 		return
 	}
 	s.Uso[p] += secondi
-	if _, c := s.Nomi[p]; !c {
+	// Il nome può migliorare (per esempio dopo aver letto il menu delle applicazioni).
+	if nome != "" {
 		s.Nomi[p] = nome
 	}
 }
@@ -155,6 +156,17 @@ func (s *Stato) TogliSistema() {
 	}
 }
 
+// AggiornaNomi rilegge i nomi dei programmi già visti (per esempio dal menu delle applicazioni).
+func (s *Stato) AggiornaNomi(nome func(string) string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for p := range s.Nomi {
+		if n := nome(p); n != "" {
+			s.Nomi[p] = n
+		}
+	}
+}
+
 // Spegni: spegni_alle delle regole attuali e ultimo spegnimento già fatto.
 func (s *Stato) Spegni() (alle, fatto string) {
 	s.mu.Lock()
@@ -180,8 +192,17 @@ func (s *Stato) Salva(percorso string) error {
 	return salvaJSON(percorso, s)
 }
 
+// nomeDiSistema: il nome del programma come lo mostra il sistema (su Linux, dal menu delle
+// applicazioni); nil o "" se non lo sa.
+var nomeDiSistema func(p string) string
+
 // NomeLeggibile: «Chrome» da «chrome.exe», in mancanza della descrizione del file.
 func NomeLeggibile(p string) string {
+	if nomeDiSistema != nil {
+		if n := nomeDiSistema(p); n != "" {
+			return n
+		}
+	}
 	n := strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
 	if n == "" {
 		return p

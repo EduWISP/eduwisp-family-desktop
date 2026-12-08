@@ -55,6 +55,9 @@ var Essenziali = map[string]bool{
 	"searchapp.exe": true, "textinputhost.exe": true, "applicationframehost.exe": true,
 	"systemsettings.exe": true, "consent.exe": true, "credentialuibroker.exe": true,
 	"shellhost.exe": true, "widgets.exe": true, "": true,
+	// Linux (GNOME): questo programma, la barra in alto e le impostazioni, i file, i messaggi.
+	"eduwisp-figlio": true, "gnome-shell": true, "nautilus": true, "gnome-control-center": true,
+	"xdg-desktop-portal-gnome": true, "xdg-desktop-portal-gtk": true, "zenity": true,
 }
 
 // ProgrammiUtenteDiWindows: stanno nella cartella di Windows ma il genitore li vede e li può
@@ -74,6 +77,12 @@ var SistemaNoti = map[string]bool{
 	"conhost.exe": true, "openwith.exe": true, "pickerhost.exe": true, "taskmgr.exe": true,
 	"useroobebroker.exe": true, "securityhealthsystray.exe": true, "smartscreen.exe": true,
 	"lockscreencontent.exe": true, "userinit.exe": true, "werfault.exe": true,
+	// Linux: sessione grafica e servizi del desktop fuori da /usr/libexec.
+	"gnome-session-binary": true, "xorg": true, "xwayland": true, "gdm-x-session": true,
+	"gdm-wayland-session": true, "systemd": true, "dbus-daemon": true, "dbus-broker": true,
+	"pipewire": true, "wireplumber": true, "pulseaudio": true, "gnome-keyring-daemon": true,
+	"ibus-daemon": true, "ibus-x11": true, "update-notifier": true, "snapd-desktop-integration": true,
+	"packagekitd": true,
 }
 
 // Nascosto: programma che il genitore non vede e non regola (sistema o essenziale).

@@ -4,7 +4,7 @@
 
 **EduWISP Controllo familiare per computer** · *Family control for desktop computers*
 
-Oggi per **Windows**; **Linux** (Ubuntu e Debian con GNOME) e **macOS** sono in preparazione, con la stessa logica comune. Il repository si chiamava `eduwisp-family-windows`. / *Windows today; Linux (Ubuntu/Debian GNOME) and macOS in progress. Formerly `eduwisp-family-windows`.*
+Per **Windows** e **Linux** (Ubuntu e Debian con GNOME); **macOS** è in preparazione, con la stessa logica comune. Il repository si chiamava `eduwisp-family-windows`. / *Windows and Linux (Ubuntu/Debian GNOME); macOS in progress. Formerly `eduwisp-family-windows`.*
 
 Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/decisioni/0024-controllo-familiare-completo/)) sul **computer Windows** del figlio: le stesse regole del telefono (tempo al giorno, pausa, notte, app bloccate, tempo extra), decise dal genitore nell'app EduWISP Genitore.
 
@@ -24,6 +24,18 @@ Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/dec
 - **Disinstallazione solo con il consenso del genitore:** `eduwisp-figlio disinstalla` lo chiede al server; finché il genitore non conferma nell'app EduWISP Genitore, non si toglie nulla. Vale anche se l'utente è amministratore.
 - **Trasparente:** nessun processo nascosto, nessuna iniezione in altri programmi, voce chiara in «App installate». Niente trucchi da malware (nessun processo «critico»): così gli antivirus non lo segnalano.
 
+### Linux (Ubuntu e Debian con GNOME)
+
+- Lo stesso programma, `eduwisp-figlio-linux-amd64` (o `-arm64`), installato in `/usr/lib/eduwisp-figlio`.
+- **Servizio systemd** come `root`: stesse regole, stesso conto del tempo, stessi aggiornamenti firmati e autorizzati dal genitore. Se si ferma per un errore, systemd lo riavvia; si ferma per sempre solo dopo la disinstallazione consentita.
+- **Agente** nella sessione GNOME del figlio (avviato da GNOME all'accesso; se manca, lo avvia il servizio). Parla con il servizio su un socket Unix: il kernel dice al servizio quale processo c'è dall'altra parte, e il servizio accetta solo il suo stesso programma.
+- **Estensione di GNOME Shell** `figlio@eduwisp.org` (GNOME 45–49): con Wayland solo GNOME sa quale finestra è in primo piano, e l'estensione lo dice all'agente. Mostra anche, in alto a destra, il tempo che resta e un menu per aprire la finestra di EduWISP e chiedere tempo in più. Con X11 l'agente può usare anche `xprop`. Se l'estensione viene spenta con Wayland, il tempo continua a contare per il computer e il genitore riceve l'avviso «protezione spenta».
+- Avvisi a 10 e 5 minuti e preavviso di 2 minuti come notifiche di GNOME; messaggi e domande con `zenity`; blocco con `loginctl lock-session`; spegnimento con `systemctl poweroff`.
+- Il programma in primo piano si chiude con `SIGTERM` (può salvare) e, dopo 3 secondi, `SIGKILL`. Mai i processi di `root` né i componenti di sistema (GNOME Shell, `/usr/libexec`, …).
+- L'account del figlio **non deve avere `sudo`**: se chi usa il PC è nei gruppi `sudo`, `admin` o `wheel`, il genitore riceve un avviso. Anche l'amministratore resta sotto le regole.
+
+*Linux: systemd root service, agent in the GNOME session talking over a Unix socket (peer checked with SO_PEERCRED), and a GNOME Shell extension for the focused window (required on Wayland) and the top-bar indicator. The child account must not have sudo.*
+
 La posizione non viene raccolta su computer. I dati sono cifrati dal server come per il telefono; qui si conservano solo il token del collegamento (leggibile solo da `SYSTEM`) e il conto del tempo di oggi.
 
 ## Installare / Install
@@ -40,6 +52,17 @@ Il genitore trova il codice nell'app **EduWISP Genitore**: Controllo familiare �
 eduwisp-figlio installa https://family.example.org CODICE
 ```
 
+### Linux
+
+Il genitore trova il codice nell'app **EduWISP Genitore**. Sul computer, da un account con `sudo`:
+
+```bash
+chmod +x eduwisp-figlio-linux-amd64
+sudo ./eduwisp-figlio-linux-amd64 installa https://family.example.org CODICE
+```
+
+Poi esci e rientra nella sessione: in alto a destra compare l'icona di EduWISP. Servono `loginctl` (systemd), `zenity`, `notify-send` e `gdbus` (già presenti in Ubuntu e Debian con GNOME). Altri comandi: `eduwisp-figlio stato`, `eduwisp-figlio aggiorna [FILE]`, `sudo eduwisp-figlio disinstalla` (con il consenso del genitore).
+
 ## Costruire / Build
 
 Dal codice, su qualsiasi sistema con Go ≥ 1.24:
@@ -48,6 +71,7 @@ Dal codice, su qualsiasi sistema con Go ≥ 1.24:
 # Facoltativo: icona, manifesto e versione nell'eseguibile (da winres/winres.json)
 go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio.exe .
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio-linux-amd64 .
 go test ./...
 ```
 
@@ -60,7 +84,13 @@ go test ./...
 | `api.go` | Client di `/api/family/v1/telefono/…` |
 | `conteggio.go` | Tempo di oggi, giorno nuovo, stato su disco |
 | `win.go` | Chiamate dirette a Windows (servizio, sessioni, canale) |
-| `servizio.go` | Il servizio e l'agente |
+| `servizio.go` | Il servizio e l'agente (comuni a Windows e Linux) |
+| `servizio_windows.go` | Le parti del servizio proprie di Windows |
+| `sistema_linux.go` | Linux: sessioni (logind), processi, socket, systemd, messaggi |
+| `agente_linux.go` | Linux: programma in primo piano, icona dell'estensione, avvisi, finestra |
+| `installa_linux.go`, `main_linux.go` | Linux: installazione, disinstallazione, comandi |
+| `estensione/figlio@eduwisp.org/` | Estensione di GNOME Shell (primo piano e icona in alto) |
+| `avvisi.go` | Avvisi a 10 e 5 minuti e preavviso di 2 minuti; con test |
 | `icona_windows.go` | Icona accanto all'orologio e apertura della finestra |
 | `finestra.go`, `risorse/finestra.html` | La finestra per chiedere tempo o un programma |
 | `installatore_windows.go`, `risorse/installa.html` | Finestra del doppio clic: installa, aggiorna, disinstalla |

@@ -69,7 +69,7 @@ func (a *Api) chiama(metodo, percorso string, corpo any, risposta any) error {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "EduWISP-Figlio-Windows/"+Versione)
+	req.Header.Set("User-Agent", "EduWISP-Figlio-"+NomeSistema()+"/"+Versione)
 	if corpo != nil {
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	}
