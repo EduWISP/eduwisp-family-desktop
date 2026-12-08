@@ -131,9 +131,6 @@ func SecondiInattivo() uint32 {
 	return ultimoInattivo / 1000
 }
 
-// senzaVista: l'agente non riesce a sapere cosa è in primo piano (estensione spenta con Wayland).
-var senzaVista atomic.Bool
-
 // NostraFinestra: la finestra in primo piano è quella di EduWISP aperta dall'agente.
 func NostraFinestra(pid uint32) bool {
 	lanciato := finestraAperta.Load()
@@ -179,42 +176,6 @@ func cartellaSessione() string {
 		base = fmt.Sprintf("/run/user/%d", os.Getuid())
 	}
 	return filepath.Join(base, "eduwisp-figlio")
-}
-
-// statoIcona: quello che l'icona dell'estensione mostra nella barra in alto e nel suo menu.
-type statoIcona struct {
-	Aggiornato int64    `json:"aggiornato"`
-	Etichetta  string   `json:"etichetta"`
-	Titolo     string   `json:"titolo"`
-	Righe      []string `json:"righe"`
-	Errore     string   `json:"errore,omitempty"`
-}
-
-func faiStatoIcona(rp *Riepilogo, err error, adesso time.Time) statoIcona {
-	s := statoIcona{Aggiornato: adesso.Unix(), Righe: []string{}}
-	if err != nil || rp == nil {
-		s.Etichetta, s.Titolo = "!", "EduWISP"
-		s.Errore = "Il servizio EduWISP non risponde."
-		return s
-	}
-	s.Titolo = rigaTempo(rp)
-	switch {
-	case rp.Stato != Libero:
-		s.Etichetta = "⏸"
-	case rp.Rimasti != nil:
-		s.Etichetta = durataBreve(*rp.Rimasti)
-	}
-	for _, p := range rp.Programmi {
-		if len(s.Righe) == 6 {
-			break
-		}
-		riga := p.Nome + " · " + durataBreve(p.Secondi)
-		if p.Stato != Libero {
-			riga += " · " + p.StatoTesto
-		}
-		s.Righe = append(s.Righe, riga)
-	}
-	return s
 }
 
 // notifica: un avviso a comparsa di GNOME, che resta finché il figlio non lo vede.
@@ -329,29 +290,6 @@ func AvviaInterfaccia() {
 		}
 	}
 }
-
-// bloccoAgente resta aperto finché l'agente vive: GNOME all'accesso e il servizio possono
-// avviarne uno ciascuno, ma ne resta uno solo.
-var bloccoAgente *os.File
-
-// UnicoAgente: true se questo è l'unico agente della sessione.
-func UnicoAgente() bool {
-	dir := cartellaSessione()
-	_ = os.MkdirAll(dir, 0o700)
-	f, err := os.OpenFile(filepath.Join(dir, "agente.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return true
-	}
-	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		f.Close()
-		return false
-	}
-	bloccoAgente = f
-	return true
-}
-
-// AgenteCieco: l'agente non vede la finestra in primo piano.
-func AgenteCieco() bool { return senzaVista.Load() }
 
 // AgenteDaChiudere: dopo un aggiornamento o una disinstallazione l'agente vecchio si chiude
 // (il servizio ne avvia uno nuovo).

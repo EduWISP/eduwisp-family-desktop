@@ -31,10 +31,17 @@ jobs:
           for a in amd64 arm64; do
             GOOS=linux GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio-linux-$a .
           done
+      # Mac (Apple Silicon e Intel), non ancora firmati da Apple.
+      - run: |
+          for a in arm64 amd64; do
+            GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o eduwisp-figlio-darwin-$a .
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: eduwisp-figlio-linux
-          path: eduwisp-figlio-linux-*
+          path: |
+            eduwisp-figlio-linux-*
+            eduwisp-figlio-darwin-*
           retention-days: 7
       - uses: actions/upload-artifact@v4
         id: non-firmato
@@ -85,9 +92,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" eduwisp-figlio.exe eduwisp-figlio-linux-amd64 eduwisp-figlio-linux-arm64 --repo "$GITHUB_REPOSITORY" --prerelease \
+          gh release create "$TAG" eduwisp-figlio.exe eduwisp-figlio-linux-amd64 eduwisp-figlio-linux-arm64 eduwisp-figlio-darwin-arm64 eduwisp-figlio-darwin-amd64 --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "EduWISP Controllo familiare $TAG" \
-            --notes "Versione alpha: solo dati di esempio, non per la produzione. Va firmata con la chiave degli aggiornamenti prima dell'uso (file .ed25519). Windows: eduwisp-figlio.exe. Linux (Ubuntu e Debian con GNOME): eduwisp-figlio-linux-amd64 o -arm64, con «sudo ./eduwisp-figlio-linux-amd64 installa».
+            --notes "Versione alpha: solo dati di esempio, non per la produzione. Va firmata con la chiave degli aggiornamenti prima dell'uso (file .ed25519). Windows: eduwisp-figlio.exe. Linux (Ubuntu e Debian con GNOME): eduwisp-figlio-linux-amd64 o -arm64, con «sudo ./eduwisp-figlio-linux-amd64 installa». Mac (non firmato da Apple): eduwisp-figlio-darwin-arm64 (Apple Silicon) o -amd64 (Intel), con «sudo ./eduwisp-figlio-darwin-arm64 installa».
 
           Alpha: example data only; must be signed before use.
 
