@@ -43,6 +43,7 @@ type Risposta struct {
 }
 
 type servizio struct {
+	preavviso        *Preavviso // tra meno di 2 minuti il programma in primo piano si ferma
 	conf             Configurazione
 	api              *Api
 	stato            *Stato
@@ -406,6 +407,7 @@ func (s *servizio) applica(adesso time.Time) {
 	p := Programma(percorso)
 	m := Valuta(p, &r, uso, adesso)
 	if m == Libero {
+		s.preparaPreavviso(p, &r, uso, adesso)
 		return
 	}
 	if m.Tutto() {
@@ -420,6 +422,18 @@ func (s *servizio) applica(adesso time.Time) {
 			go Messaggio(sess, "EduWISP", NomeLeggibile(p)+": "+m.Testo(), false, 15)
 		}
 	}
+}
+
+// preparaPreavviso: a 2 minuti dal blocco l'icona mostra un fumetto (lo legge dal riepilogo).
+// Il blocco poi arriva puntuale: applica gira ogni 2 secondi.
+func (s *servizio) preparaPreavviso(p string, r *Regole, uso map[string]int64, adesso time.Time) {
+	var pv *Preavviso
+	if sec, m, ok := PrimaDelBlocco(p, r, uso, adesso); ok && sec <= SecondiPreavviso {
+		pv = NuovoPreavviso(p, NomeLeggibile(p), sec, m)
+	}
+	s.mu.Lock()
+	s.preavviso = pv
+	s.mu.Unlock()
 }
 
 // fermaTutto avvisa il figlio e torna alla schermata di accesso; a tempo finito propone di chiedere altri minuti.
@@ -517,6 +531,9 @@ func (s *servizio) cliente(h syscall.Handle) {
 		uso, r := s.stato.Fotografia(adesso)
 		rp := FaiRiepilogo(uso, s.stato.NomiNoti(), r, adesso)
 		rp.Collegato = s.conf.Token != ""
+		s.mu.Lock()
+		rp.Preavviso = s.preavviso
+		s.mu.Unlock()
 		risposta.Riepilogo = &rp
 	case "chiedi":
 		risposta = s.chiedi(m.Richiesta)

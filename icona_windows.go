@@ -142,7 +142,8 @@ type Icona struct {
 	edge        atomic.Uint32 // pid della finestra aperta in Edge (modalità app)
 	mu          sync.Mutex
 	ultimo      *Riepilogo
-	avvisatoA   int64 // ultima soglia di minuti avvisata con il fumetto
+	avvisatoA   int64                // ultima soglia di minuti avvisata con il fumetto
+	preavvisi   map[string]time.Time // preavvisi di 2 minuti già mostrati e quando
 	giornoVisto string
 }
 
@@ -211,6 +212,18 @@ func (ic *Icona) aggiorna() {
 			}
 		}
 	}
+	// Il preavviso di 2 minuti (programma, tempo di oggi, notte) vale più dei fumetti a 10 e 5.
+	pv := rp.Preavviso
+	if pv != nil {
+		if quando, ok := ic.preavvisi[pv.Chiave]; ok && time.Since(quando) < 3*time.Minute {
+			pv = nil // già mostrato per questo blocco; con tempo in più torna al prossimo
+		} else {
+			if ic.preavvisi == nil {
+				ic.preavvisi = map[string]time.Time{}
+			}
+			ic.preavvisi[pv.Chiave] = time.Now()
+		}
+	}
 	fumetto := soglia != 0 && (ic.avvisatoA == 0 || soglia < ic.avvisatoA)
 	if fumetto {
 		ic.avvisatoA = soglia
@@ -219,6 +232,10 @@ func (ic *Icona) aggiorna() {
 	}
 	ic.mu.Unlock()
 	tip := ic.suggerimento()
+	if pv != nil {
+		ic.notifica(nimModify, nifTip|nifInfo, tip, pv.Titolo, pv.Testo, true)
+		return
+	}
 	if fumetto {
 		ic.notifica(nimModify, nifTip|nifInfo, tip, "Restano "+strconv.FormatInt(soglia, 10)+" minuti",
 			"Salva quello che stai facendo. Se ti serve più tempo, chiedilo dall'icona EduWISP.", true)
@@ -372,7 +389,8 @@ func AvviaIcona() error {
 	go func() {
 		for {
 			ic.aggiorna()
-			time.Sleep(20 * time.Second)
+			// Ogni 5 secondi: il preavviso di 2 minuti deve arrivare in tempo.
+			time.Sleep(5 * time.Second)
 		}
 	}()
 	var m msg

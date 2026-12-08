@@ -160,3 +160,23 @@ func TestSpegnimento(t *testing.T) {
 		t.Error("data non valida")
 	}
 }
+
+func TestPrimaDelBlocco(t *testing.T) {
+	mezzogiorno := time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
+	trenta, centoventi := 30, 120
+	r := &Regole{LimitiApp: map[string]int{"steam.exe": trenta}, LimiteGiornaliero: &centoventi}
+	if s, m, ok := PrimaDelBlocco("steam.exe", r, map[string]int64{"steam.exe": 28 * 60}, mezzogiorno); !ok || s != 120 || m != LimiteApp {
+		t.Errorf("limite del programma: %d %s %v", s, m, ok)
+	}
+	uso := map[string]int64{"steam.exe": 10 * 60, "chrome.exe": 109 * 60}
+	if s, m, _ := PrimaDelBlocco("steam.exe", r, uso, mezzogiorno); s != 60 || m != LimiteGiornaliero {
+		t.Errorf("tempo di oggi: %d %s", s, m)
+	}
+	notte := &Regole{NotteDalle: "12:02", NotteFino: "07:00"}
+	if s, m, _ := PrimaDelBlocco("chrome.exe", notte, nil, mezzogiorno); s != 120 || m != Notte {
+		t.Errorf("notte: %d %s", s, m)
+	}
+	if _, _, ok := PrimaDelBlocco("chrome.exe", &Regole{}, nil, mezzogiorno); ok {
+		t.Error("senza limiti non c'è preavviso")
+	}
+}

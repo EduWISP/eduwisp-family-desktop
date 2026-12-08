@@ -2,6 +2,10 @@
 
 ## Non rilasciato / Unreleased
 
+### 0.1.1-alpha.2
+
+- Preavviso di 2 minuti con un fumetto dell'icona prima che un programma a tempo si chiuda, che finisca il tempo di oggi o che inizi la notte; l'icona controlla ogni 5 secondi. L'icona che manca per pochi secondi (accesso, uscita, spegnimento, aggiornamento) non è più segnalata come protezione spenta. / *2-minute warning balloon before a program or the PC stops; brief agent absence is no longer reported.*
+
 ### 0.1.1-alpha.1
 
 - Sorveglianza: se il servizio resta bloccato per 3 minuti riparte da solo e scrive nel registro dove si era fermato. / *Watchdog restarts a stuck service.*

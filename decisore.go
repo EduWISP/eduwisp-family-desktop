@@ -216,6 +216,59 @@ func Generale(r *Regole, uso map[string]int64, adesso time.Time) Motivo {
 	return Libero
 }
 
+// PrimaDelBlocco: fra quanti secondi il programma p, che adesso si può usare, verrà fermato (tempo
+// del programma, tempo di oggi o inizio della notte) e perché; ok=false se nessun limite lo ferma.
+// Serve al preavviso di 2 minuti, con la stessa logica dell'app Android.
+func PrimaDelBlocco(p string, r *Regole, uso map[string]int64, adesso time.Time) (int64, Motivo, bool) {
+	if esente(p, r) {
+		return 0, Libero, false
+	}
+	var secondi int64
+	motivo := Libero
+	prendi := func(s int64, m Motivo) {
+		if s > 0 && (motivo == Libero || s < secondi) {
+			secondi, motivo = s, m
+		}
+	}
+	usata := usoComplessivo(uso, r)[p]
+	extra := r.TempoExtraApp[p]
+	var fineExtra int64
+	for _, e := range extra {
+		if usata < e.fine() && e.fine() > fineExtra {
+			fineExtra = e.fine()
+		}
+	}
+	if fineExtra > 0 {
+		// Con il tempo extra del programma contano solo la sua fine e la notte.
+		prendi(fineExtra-usata, LimiteApp)
+	} else {
+		if lim, ok := r.LimitiApp[p]; ok {
+			tot := lim
+			for _, e := range extra {
+				tot += e.Minuti
+			}
+			prendi(int64(tot)*60-usata, LimiteApp)
+		}
+		if v, ok := restano(r.LimiteGiornaliero, usoTotale(uso, r), r); ok {
+			prendi(v, LimiteGiornaliero)
+		}
+		if v, ok := restano(r.LimiteDispositivo, usoDispositivo(uso, r), r); ok {
+			prendi(v, LimiteDispositivo)
+		}
+	}
+	if dalle, ok := orario(r.NotteDalle); ok && !inNotte(r, adesso) {
+		if _, ok2 := orario(r.NotteFino); ok2 {
+			ora := int64(adesso.Hour()*3600 + adesso.Minute()*60 + adesso.Second())
+			s := int64(dalle)*60 - ora
+			if s <= 0 {
+				s += 86400
+			}
+			prendi(s, Notte)
+		}
+	}
+	return secondi, motivo, motivo != Libero
+}
+
 // Valuta decide se il programma p si può usare adesso, con la stessa logica dell'app Android.
 func Valuta(p string, r *Regole, uso map[string]int64, adesso time.Time) Motivo {
 	if esente(p, r) {

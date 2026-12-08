@@ -26,6 +26,8 @@ type Riepilogo struct {
 	SpegniAlle string               `json:"spegni_alle"`
 	Programmi  []RiepilogoProgramma `json:"programmi"`
 	Collegato  bool                 `json:"collegato"`
+	// Tra meno di 2 minuti il programma in primo piano si ferma: l'icona lo dice con un fumetto.
+	Preavviso *Preavviso `json:"preavviso,omitempty"`
 }
 
 type RiepilogoProgramma struct {
@@ -161,4 +163,37 @@ func durataBreve(sec int64) string {
 		return strconv.FormatInt(h, 10) + " h"
 	}
 	return strconv.FormatInt(m, 10) + " min"
+}
+
+// SecondiPreavviso: quanto prima del blocco si avvisa chi usa il PC.
+const SecondiPreavviso = 120
+
+// Preavviso: il fumetto da mostrare una volta sola (stessa Chiave entro 3 minuti = già annunciato).
+type Preavviso struct {
+	Chiave string `json:"chiave"`
+	Titolo string `json:"titolo"`
+	Testo  string `json:"testo"`
+}
+
+// NuovoPreavviso: «Tra 2 minuti Steam si chiude», «… finisce il tempo di oggi», «… inizia la notte».
+func NuovoPreavviso(p, nome string, secondi int64, m Motivo) *Preavviso {
+	minuti := (secondi + 59) / 60
+	tra := "Tra " + strconv.FormatInt(minuti, 10) + " minuti"
+	if minuti == 1 {
+		tra = "Tra 1 minuto"
+	}
+	var testo, chiave string
+	switch m {
+	case LimiteApp:
+		testo, chiave = tra+" "+nome+" si chiude.", "app:"+p
+	case Notte:
+		testo, chiave = tra+" inizia la notte e il computer si blocca.", string(m)
+	default:
+		testo, chiave = tra+" finisce il tempo di oggi.", string(m)
+	}
+	return &Preavviso{
+		Chiave: chiave,
+		Titolo: testo,
+		Testo:  "Salva quello che stai facendo. Se ti serve più tempo, chiedilo dall'icona EduWISP.",
+	}
 }

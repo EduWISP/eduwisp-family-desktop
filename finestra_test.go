@@ -157,3 +157,12 @@ func TestRiepilogoDiNotteMostraIBloccati(t *testing.T) {
 		t.Fatalf("%+v", rp)
 	}
 }
+
+func TestTestoPreavviso(t *testing.T) {
+	if p := NuovoPreavviso("steam.exe", "Steam", 115, LimiteApp); p.Titolo != "Tra 2 minuti Steam si chiude." || p.Chiave != "app:steam.exe" {
+		t.Errorf("%+v", p)
+	}
+	if p := NuovoPreavviso("", "", 40, Notte); p.Titolo != "Tra 1 minuto inizia la notte e il computer si blocca." {
+		t.Errorf("%+v", p)
+	}
+}
