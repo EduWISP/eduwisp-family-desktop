@@ -25,41 +25,57 @@ func pausa() {
 
 const uso = `EduWISP Controllo familiare per Windows
 
+  eduwisp-figlio                              (doppio clic) finestra per installare, aggiornare o togliere
   eduwisp-figlio installa [SERVER] [CODICE]   collega il computer e installa il servizio (amministratore)
+  eduwisp-figlio aggiorna [FILE]              propone una versione nuova; si installa dopo «Autorizza» nell'app Genitore
   eduwisp-figlio disinstalla                  toglie tutto, solo con il consenso del genitore (amministratore)
 `
 
 func main() {
-	comando := ""
-	if len(os.Args) > 1 {
-		comando = os.Args[1]
+	// «--esito FILE»: il comando è stato lanciato dall'installatore con la finestra, che legge
+	// il risultato da quel file (la console è nascosta: niente «Premi Invio»).
+	argomenti, esito := os.Args[1:], ""
+	if n := len(argomenti); n >= 2 && argomenti[n-2] == "--esito" {
+		argomenti, esito = argomenti[:n-2], argomenti[n-1]
 	}
+	arg := func(i int) string {
+		if i < len(argomenti) {
+			return argomenti[i]
+		}
+		return ""
+	}
+	comando := arg(0)
 	var err error
+	riuscito := ""
 	switch comando {
 	case "servizio":
 		Servizio()
 	case "agente":
 		Agente()
+	case "":
+		// Doppio clic: la finestra per installare, aggiornare o disinstallare.
+		err = Installatore()
 	case "installa":
-		server, codice := "", ""
-		if len(os.Args) > 2 {
-			server = os.Args[2]
-		}
-		if len(os.Args) > 3 {
-			codice = os.Args[3]
-		}
-		err = Installa(server, codice)
+		err = Installa(arg(1), arg(2))
+		riuscito = "Fatto: il controllo familiare è attivo su questo computer e si avvia con Windows."
+	case "aggiorna":
+		err = AggiornaAMano(arg(1))
 	case "disinstalla":
 		err = Disinstalla()
+		riuscito = "EduWISP è stato tolto da questo computer."
 	default:
 		fmt.Print(uso)
+	}
+	if esito != "" {
+		ScriviEsito(esito, riuscito, err)
+		return
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Errore:", err)
 		pausa()
 		os.Exit(1)
 	}
-	if comando == "installa" || comando == "disinstalla" {
+	if comando == "installa" || comando == "disinstalla" || comando == "aggiorna" {
 		pausa()
 	}
 }

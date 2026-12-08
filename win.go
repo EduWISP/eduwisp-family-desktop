@@ -9,6 +9,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -27,6 +28,7 @@ var (
 	pCreateNamedPipeW              = kernel32.NewProc("CreateNamedPipeW")
 	pConnectNamedPipe              = kernel32.NewProc("ConnectNamedPipe")
 	pDisconnectNamedPipe           = kernel32.NewProc("DisconnectNamedPipe")
+	pFlushFileBuffers              = kernel32.NewProc("FlushFileBuffers")
 	pGetNamedPipeClientProcessId   = kernel32.NewProc("GetNamedPipeClientProcessId")
 	pGetTickCount                  = kernel32.NewProc("GetTickCount")
 	pLocalFree                     = kernel32.NewProc("LocalFree")
@@ -35,6 +37,7 @@ var (
 	pSetServiceStatus              = advapi32.NewProc("SetServiceStatus")
 	pCreateProcessAsUserW          = advapi32.NewProc("CreateProcessAsUserW")
 	pConvertSDDL                   = advapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
+	pGetTokenInformation           = advapi32.NewProc("GetTokenInformation")
 	pWTSQueryUserToken             = wtsapi32.NewProc("WTSQueryUserToken")
 	pWTSSendMessageW               = wtsapi32.NewProc("WTSSendMessageW")
 	pWTSDisconnectSession          = wtsapi32.NewProc("WTSDisconnectSession")
@@ -65,6 +68,8 @@ const (
 	errorPipeConnected     = 535
 	pipeAccessDuplex       = 0x3
 	pipeUnlimitedInstances = 255
+	tokenGroupsClasse      = 2
+	sidAmministratori      = "S-1-5-32-544"
 )
 
 func utf16(s string) *uint16 {
@@ -124,8 +129,9 @@ func Termina(pid uint32) error {
 
 // Processo visto nell'elenco di sistema.
 type Processo struct {
-	Pid  uint32
-	Nome string
+	Pid   uint32
+	Nome  string
+	Padre uint32
 }
 
 func Processi() []Processo {
@@ -138,7 +144,7 @@ func Processi() []Processo {
 	e.Size = uint32(unsafe.Sizeof(e))
 	var l []Processo
 	for err = syscall.Process32First(snap, &e); err == nil; err = syscall.Process32Next(snap, &e) {
-		l = append(l, Processo{e.ProcessID, strings.ToLower(syscall.UTF16ToString(e.ExeFile[:]))})
+		l = append(l, Processo{e.ProcessID, strings.ToLower(syscall.UTF16ToString(e.ExeFile[:])), e.ParentProcessID})
 	}
 	return l
 }
@@ -189,6 +195,41 @@ func AvviaNellaSessione(s uint32, exe, argomenti string) error {
 	syscall.CloseHandle(pi.Thread)
 	syscall.CloseHandle(pi.Process)
 	return nil
+}
+
+// AmministratoreNellaSessione: l'utente della sessione s è nel gruppo Administrators. Con il
+// controllo account (UAC) il token è filtrato ma il gruppo resta, «solo per negare»: conta lo stesso,
+// perché con una conferma quell'utente diventa amministratore e può aggirare il controllo.
+func AmministratoreNellaSessione(s uint32) (bool, error) {
+	var token syscall.Token
+	if r, _, e := pWTSQueryUserToken.Call(uintptr(s), uintptr(unsafe.Pointer(&token))); r == 0 {
+		return false, e
+	}
+	defer token.Close()
+	var n uint32
+	pGetTokenInformation.Call(uintptr(token), tokenGroupsClasse, 0, 0, uintptr(unsafe.Pointer(&n)))
+	if n == 0 {
+		return false, fmt.Errorf("gruppi dell'utente non leggibili")
+	}
+	buf := make([]byte, n)
+	if r, _, e := pGetTokenInformation.Call(uintptr(token), tokenGroupsClasse, uintptr(unsafe.Pointer(&buf[0])), uintptr(n), uintptr(unsafe.Pointer(&n))); r == 0 {
+		return false, e
+	}
+	type sidAttributi struct {
+		Sid       *syscall.SID
+		Attributi uint32
+	}
+	type gruppiToken struct {
+		Quanti uint32
+		Gruppi [1]sidAttributi
+	}
+	g := (*gruppiToken)(unsafe.Pointer(&buf[0]))
+	for _, ga := range unsafe.Slice(&g.Gruppi[0], g.Quanti) {
+		if testo, err := ga.Sid.String(); err == nil && testo == sidAmministratori {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // --- agente: programma in primo piano e inattività --------------------------------------------
@@ -242,9 +283,10 @@ func NuovoCanale(sa *syscall.SecurityAttributes) (syscall.Handle, error) {
 	return syscall.Handle(h), nil
 }
 
-func ChiudiCanale(h syscall.Handle) {
+// ScollegaCanale: prima di chiudere, fa arrivare al client tutto quello che è stato scritto.
+func ScollegaCanale(h syscall.Handle) {
+	pFlushFileBuffers.Call(uintptr(h))
 	pDisconnectNamedPipe.Call(uintptr(h))
-	syscall.CloseHandle(h)
 }
 
 func ClienteDelCanale(h syscall.Handle) uint32 {

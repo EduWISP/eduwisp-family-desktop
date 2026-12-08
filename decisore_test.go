@@ -97,3 +97,86 @@ func TestProgrammaERegole(t *testing.T) {
 		t.Fatal("protetta")
 	}
 }
+
+func TestProgrammiDiSistema(t *testing.T) {
+	win := `C:\Windows`
+	casi := map[string]bool{
+		`C:\Windows\System32\csrss.exe`:                            true,
+		`C:\WINDOWS\system32\wwahost.exe`:                          true,
+		`C:\Windows\SystemApps\Microsoft.Windows.Search\x.exe`:     true,
+		`C:\Windows\System32\cmd.exe`:                              false,
+		`C:\Windows\System32\notepad.exe`:                          false,
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`:    false,
+		`C:\Users\a\AppData\Local\Microsoft\OneDrive\OneDrive.exe`: false,
+		`D:\Giochi\csrss.exe`:                                      true, // nome noto: mai chiuso
+		`C:\WindowsGiochi\gioco.exe`:                               false,
+	}
+	for percorso, atteso := range casi {
+		if DiSistema(percorso, win) != atteso {
+			t.Errorf("%s: atteso %v", percorso, atteso)
+		}
+	}
+}
+
+func TestStatoSenzaSistema(t *testing.T) {
+	s := NuovoStato()
+	s.Giorno = "2026-12-06"
+	s.Nomi = map[string]string{"csrss.exe": "Csrss", "wwahost.exe": "Wwahost", "onedrive.exe": "Onedrive", "explorer.exe": "Explorer"}
+	s.Uso = map[string]int64{"csrss.exe": 4, "onedrive.exe": 10}
+	s.AppInviate = 4
+	s.TogliSistema()
+	uso, app := s.DaInviare()
+	if len(app) != 1 || app[0].Pacchetto != "onedrive.exe" {
+		t.Fatalf("app: %v", app)
+	}
+	if len(uso) != 1 || uso[0].Pacchetto != "onedrive.exe" {
+		t.Fatalf("uso: %v", uso)
+	}
+}
+
+func TestSpegnimento(t *testing.T) {
+	alle := "2026-12-07T20:30:00.123456+00:00"
+	ora, _ := time.Parse(time.RFC3339, alle)
+	casi := []struct {
+		fatto  string
+		adesso time.Time
+		atteso AzioneSpegni
+	}{
+		{"", ora.Add(-5 * time.Minute), SpegniAvvisa},
+		{"", ora, SpegniOra},
+		{"", ora.Add(9 * time.Minute), SpegniOra},
+		{"", ora.Add(2 * time.Hour), SpegniScaduto}, // riacceso dopo: non si rispegne
+		{alle, ora.Add(time.Minute), SpegniNiente},  // già fatto
+	}
+	for i, c := range casi {
+		if a, _ := Spegnimento(alle, c.fatto, c.adesso); a != c.atteso {
+			t.Errorf("caso %d: %v, atteso %v", i, a, c.atteso)
+		}
+	}
+	if a, _ := Spegnimento("", "", ora); a != SpegniNiente {
+		t.Error("senza richiesta non si spegne")
+	}
+	if a, _ := Spegnimento("non-una-data", "", ora); a != SpegniNiente {
+		t.Error("data non valida")
+	}
+}
+
+func TestPrimaDelBlocco(t *testing.T) {
+	mezzogiorno := time.Date(2026, 12, 8, 12, 0, 0, 0, time.Local)
+	trenta, centoventi := 30, 120
+	r := &Regole{LimitiApp: map[string]int{"steam.exe": trenta}, LimiteGiornaliero: &centoventi}
+	if s, m, ok := PrimaDelBlocco("steam.exe", r, map[string]int64{"steam.exe": 28 * 60}, mezzogiorno); !ok || s != 120 || m != LimiteApp {
+		t.Errorf("limite del programma: %d %s %v", s, m, ok)
+	}
+	uso := map[string]int64{"steam.exe": 10 * 60, "chrome.exe": 109 * 60}
+	if s, m, _ := PrimaDelBlocco("steam.exe", r, uso, mezzogiorno); s != 60 || m != LimiteGiornaliero {
+		t.Errorf("tempo di oggi: %d %s", s, m)
+	}
+	notte := &Regole{NotteDalle: "12:02", NotteFino: "07:00"}
+	if s, m, _ := PrimaDelBlocco("chrome.exe", notte, nil, mezzogiorno); s != 120 || m != Notte {
+		t.Errorf("notte: %d %s", s, m)
+	}
+	if _, _, ok := PrimaDelBlocco("chrome.exe", &Regole{}, nil, mezzogiorno); ok {
+		t.Error("senza limiti non c'è preavviso")
+	}
+}

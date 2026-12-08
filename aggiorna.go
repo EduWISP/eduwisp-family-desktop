@@ -24,7 +24,7 @@ import (
 // vale solo se la sua firma .ed25519 si verifica con questa chiave.
 const ChiavePubblicaAggiornamenti = "UXH6J0VqlcZFuMwmpeOSu6FG84QhqU1F1EbhgOYc5X8="
 
-const RepoAggiornamenti = "EduWISP/eduwisp-family-windows"
+const RepoAggiornamenti = "EduWISP/eduwisp-family-desktop"
 
 type releaseGitHub struct {
 	Tag        string `json:"tag_name"`
@@ -87,13 +87,47 @@ func PiuRecente(a, b string) bool {
 	if pa != pb {
 		return pa > pb
 	}
-	return sa > sb
+	return suffissoPiuRecente(sa, sb)
 }
 
-func scarica(client *http.Client, url string, limite int64) ([]byte, error) {
+// suffissoPiuRecente confronta «alpha.10» e «alpha.9» pezzo per pezzo, i numeri come numeri
+// (come testo «alpha.10» verrebbe prima di «alpha.9» e l'aggiornamento non arriverebbe mai).
+func suffissoPiuRecente(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		na, ea := strconv.Atoi(pa[i])
+		nb, eb := strconv.Atoi(pb[i])
+		switch {
+		case ea == nil && eb == nil:
+			return na > nb
+		case ea == nil:
+			return false // un numero viene prima di un nome
+		case eb == nil:
+			return true
+		default:
+			return pa[i] > pb[i]
+		}
+	}
+	return len(pa) > len(pb)
+}
+
+// Elenco delle release; variabile solo per i test.
+var urlReleases = "https://api.github.com/repos/" + RepoAggiornamenti + "/releases?per_page=10"
+
+// Accept: l'API di GitHub vuole JSON per l'elenco (con application/octet-stream risponde 415:
+// era il guasto della 0.1.0-alpha.1-3, che non trovavano mai gli aggiornamenti).
+const (
+	acceptElenco = "application/vnd.github+json"
+	acceptFile   = "application/octet-stream"
+)
+
+func scarica(client *http.Client, url, accept string, limite int64) ([]byte, error) {
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("User-Agent", "EduWISP-Figlio-Windows/"+Versione)
-	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("Accept", accept)
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -107,13 +141,51 @@ func scarica(client *http.Client, url string, limite int64) ([]byte, error) {
 
 // Controlla cerca su GitHub una versione piu recente, la scarica e ne verifica la firma.
 // Restituisce nil, nil se non c'e niente di nuovo (non e un errore).
+// VerificaFile: il programma [exe] (per esempio scaricato a mano) è una release EduWISP più recente
+// di questa, con la firma giusta? Restituisce la sua versione. Il file non viene mai eseguito:
+// si confronta con la firma di ogni release nuova finché una corrisponde.
+func VerificaFile(exe []byte) (string, error) {
+	pub, err := chiavePubblica()
+	if err != nil {
+		return "", err
+	}
+	client := &http.Client{Timeout: 60 * time.Second}
+	dati, err := scarica(client, urlReleases, acceptElenco, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	var releases []releaseGitHub
+	if err := json.Unmarshal(dati, &releases); err != nil {
+		return "", err
+	}
+	for _, r := range releases {
+		if r.Draft || !PiuRecente(r.Tag, Versione) {
+			continue
+		}
+		for _, a := range r.Assets {
+			if a.Name != "eduwisp-figlio.exe.ed25519" {
+				continue
+			}
+			firmaTxt, err := scarica(client, a.URL, acceptFile, 1024)
+			if err != nil {
+				return "", err
+			}
+			firma, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(firmaTxt)))
+			if err == nil && ed25519.Verify(pub, exe, firma) {
+				return strings.TrimPrefix(strings.TrimSpace(r.Tag), "v"), nil
+			}
+		}
+	}
+	return "", fmt.Errorf("questo file non è una versione di EduWISP più recente di %s con la firma valida", Versione)
+}
+
 func Controlla(destinazione string) (*Aggiornamento, error) {
 	pub, err := chiavePubblica()
 	if err != nil {
 		return nil, err
 	}
 	client := &http.Client{Timeout: 60 * time.Second}
-	dati, err := scarica(client, "https://api.github.com/repos/"+RepoAggiornamenti+"/releases?per_page=10", 1<<20)
+	dati, err := scarica(client, urlReleases, acceptElenco, 1<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -137,11 +209,11 @@ func Controlla(destinazione string) (*Aggiornamento, error) {
 		if exeURL == "" || firmaURL == "" {
 			continue
 		}
-		exe, err := scarica(client, exeURL, 64<<20)
+		exe, err := scarica(client, exeURL, acceptFile, 64<<20)
 		if err != nil {
 			return nil, err
 		}
-		firmaTxt, err := scarica(client, firmaURL, 1024)
+		firmaTxt, err := scarica(client, firmaURL, acceptFile, 1024)
 		if err != nil {
 			return nil, err
 		}

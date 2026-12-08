@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EduWISP</title>
+<style>
+  :root {
+    --blu: #163E73; --verde: #2EC4A0; --sfondo: #F4F7FB; --carta: #FFFFFF; --testo: #1B2433;
+    --tenue: #5B6779; --linea: #E3E8F0; --rosso: #D64545; --giallo: #E8A317;
+    --ombra: 0 1px 2px rgba(22,62,115,.06), 0 4px 16px rgba(22,62,115,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --sfondo: #0F1724; --carta: #172235; --testo: #E8EEF7; --tenue: #9AA8BC; --linea: #263449; }
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-width: thin; }
+  html, body { margin: 0; background: var(--sfondo); color: var(--testo);
+    font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body { padding: 18px 18px 24px; user-select: none; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  header img { width: 40px; height: 40px; border-radius: 10px; }
+  header h1 { margin: 0; font-size: 19px; font-weight: 600; }
+  header p { margin: 0; color: var(--tenue); font-size: 13px; }
+  .carta { background: var(--carta); border-radius: 14px; box-shadow: var(--ombra); padding: 16px; margin-bottom: 14px; }
+  .tempo { display: flex; align-items: center; gap: 18px; }
+  .anello { position: relative; width: 104px; height: 104px; flex: none; }
+  .anello svg { transform: rotate(-90deg); }
+  .anello .dentro { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .anello b { font-size: 19px; font-weight: 600; display: block; }
+  .anello small { color: var(--tenue); font-size: 11px; }
+  .tempo h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .tempo p { margin: 0; color: var(--tenue); font-size: 13px; }
+  .avviso { border-left: 4px solid var(--giallo); }
+  .avviso.rosso { border-left-color: var(--rosso); }
+  h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--tenue); text-transform: uppercase; letter-spacing: .04em; }
+  .scelte { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .scelta { border: 1.5px solid var(--linea); background: transparent; color: var(--testo); border-radius: 999px;
+    padding: 7px 14px; font: inherit; cursor: pointer; }
+  .scelta[aria-pressed="true"] { border-color: var(--blu); background: var(--blu); color: #fff; }
+  @media (prefers-color-scheme: dark) { .scelta[aria-pressed="true"] { border-color: var(--verde); background: var(--verde); color: #0F1724; } }
+  textarea { width: 100%; resize: none; border: 1.5px solid var(--linea); border-radius: 10px; padding: 9px 11px;
+    font: inherit; background: transparent; color: var(--testo); }
+  textarea:focus, .scelta:focus-visible, .bottone:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
+  .bottone { width: 100%; margin-top: 10px; border: 0; border-radius: 10px; padding: 11px; font: inherit; font-weight: 600;
+    background: var(--blu); color: #fff; cursor: pointer; }
+  .bottone:disabled { opacity: .5; cursor: default; }
+  @media (prefers-color-scheme: dark) { .bottone { background: var(--verde); color: #0F1724; } }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--linea); }
+  li:first-child { border-top: 0; }
+  li .nome { flex: 1; min-width: 0; }
+  li .nome b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  li .nome span { font-size: 12.5px; color: var(--tenue); }
+  li .nome span.no { color: var(--rosso); }
+  li .ora { color: var(--tenue); font-variant-numeric: tabular-nums; font-size: 13px; }
+  li .chiedi { border: 1.5px solid var(--blu); color: var(--blu); background: transparent; border-radius: 8px;
+    padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { li .chiedi { border-color: var(--verde); color: var(--verde); } }
+  .vuoto { color: var(--tenue); font-size: 13px; }
+  .nota { color: var(--tenue); font-size: 12px; text-align: center; margin-top: 6px; }
+  .esito { position: fixed; left: 16px; right: 16px; bottom: 16px; padding: 12px 14px; border-radius: 12px;
+    background: var(--testo); color: var(--sfondo); box-shadow: var(--ombra); opacity: 0; transform: translateY(8px);
+    transition: .2s; pointer-events: none; }
+  .esito.su { opacity: 1; transform: none; }
+  dialog { border: 0; border-radius: 16px; padding: 18px; width: calc(100% - 32px); max-width: 380px;
+    background: var(--carta); color: var(--testo); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(15,23,36,.45); }
+  dialog h2 { margin: 0 0 4px; font-size: 17px; }
+  dialog p { margin: 0; color: var(--tenue); font-size: 13px; }
+  .riga { display: flex; gap: 8px; }
+  .riga .bottone.secondario { background: transparent; color: var(--testo); border: 1.5px solid var(--linea); }
+</style>
+</head>
+<body>
+<header>
+  <img src="icona.png" alt="">
+  <div><h1 id="ciao">EduWISP</h1><p id="sotto">Il tuo tempo di oggi</p></div>
+</header>
+
+<div id="avviso" class="carta avviso" hidden></div>
+
+<section class="carta tempo" aria-live="polite">
+  <div class="anello">
+    <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
+      <circle cx="52" cy="52" r="44" fill="none" stroke="var(--linea)" stroke-width="10"/>
+      <circle id="arco" cx="52" cy="52" r="44" fill="none" stroke="var(--verde)" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="276.46" stroke-dashoffset="0"/>
+    </svg>
+    <div class="dentro"><div><b id="rimasti">—</b><small id="rimastiTesto">rimasti</small></div></div>
+  </div>
+  <div>
+    <h2 id="titoloTempo">Caricamento…</h2>
+    <p id="dettaglioTempo"></p>
+  </div>
+</section>
+
+<section class="carta">
+  <h3>Più tempo</h3>
+  <p class="vuoto" style="margin:0">Chiedi al genitore qualche minuto in più per oggi.</p>
+  <div class="scelte" id="sceltePc"></div>
+  <textarea id="notaPc" rows="2" maxlength="200" placeholder="Perché? (per esempio: finisco i compiti)"></textarea>
+  <button class="bottone" id="chiediPc">Chiedi</button>
+</section>
+
+<section class="carta">
+  <h3>I tuoi programmi oggi</h3>
+  <ul id="programmi"></ul>
+</section>
+
+<p class="nota">La richiesta arriva al genitore nell'app EduWISP Genitore.</p>
+
+<dialog id="dialogo">
+  <h2 id="dTitolo"></h2>
+  <p id="dTesto"></p>
+  <div class="scelte" id="scelteApp"></div>
+  <textarea id="notaApp" rows="2" maxlength="200" placeholder="Perché? (facoltativo)"></textarea>
+  <div class="riga">
+    <button class="bottone secondario" id="dAnnulla">Annulla</button>
+    <button class="bottone" id="dChiedi">Chiedi</button>
+  </div>
+</dialog>
+
+<div class="esito" id="esito" role="status"></div>
+
+<script>
+"use strict";
+const MINUTI = [15, 30, 60, 120];
+const $ = (id) => document.getElementById(id);
+let ultimo = null, sceltaPc = 30, sceltaApp = 30, appScelta = null;
+
+function durata(s) {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h > 0) return h + " h" + (m ? " " + m + " min" : "");
+  return m + " min";
+}
+function ora(iso) {
+  try { return new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; }
+}
+function scelte(contenitore, valore, alCambio) {
+  contenitore.textContent = "";
+  for (const m of MINUTI) {
+    const b = document.createElement("button");
+    b.className = "scelta"; b.type = "button"; b.textContent = durata(m * 60);
+    b.setAttribute("aria-pressed", String(m === valore));
+    b.onclick = () => { alCambio(m); scelte(contenitore, m, alCambio); };
+    contenitore.appendChild(b);
+  }
+}
+function esito(testo) {
+  const e = $("esito"); e.textContent = testo; e.classList.add("su");
+  clearTimeout(esito.t); esito.t = setTimeout(() => e.classList.remove("su"), 3500);
+}
+
+function mostra(r) {
+  ultimo = r;
+  $("ciao").textContent = r.figlio ? "Ciao " + r.figlio + "!" : "EduWISP";
+  // Tempo che resta.
+  const arco = $("arco"), giro = 276.46;
+  if (r.rimasti === null || r.rimasti === undefined) {
+    $("rimasti").textContent = "∞"; $("rimastiTesto").textContent = "nessun limite";
+    $("titoloTempo").textContent = "Oggi non hai un limite di tempo";
+    $("dettaglioTempo").textContent = "Usato finora: " + durata(r.usati_oggi);
+    arco.style.strokeDashoffset = 0; arco.style.stroke = "var(--verde)";
+  } else {
+    const totale = Math.max(1, ((r.limite || 0) + (r.extra_oggi || 0)) * 60);
+    const quota = Math.min(1, r.rimasti / totale);
+    $("rimasti").textContent = durata(r.rimasti); $("rimastiTesto").textContent = "rimasti";
+    $("titoloTempo").textContent = r.rimasti > 0 ? "Tempo di oggi" : "Il tempo di oggi è finito";
+    $("dettaglioTempo").textContent = "Limite " + durata((r.limite || 0) * 60) +
+      (r.extra_oggi ? " + " + r.extra_oggi + " min extra" : "") + " · usati " + durata(r.usati_oggi);
+    arco.style.strokeDashoffset = giro * (1 - quota);
+    arco.style.stroke = quota > .25 ? "var(--verde)" : quota > .1 ? "var(--giallo)" : "var(--rosso)";
+  }
+  // Avvisi: spegnimento, pausa, notte.
+  const av = $("avviso"); av.hidden = true; av.className = "carta avviso";
+  if (r.spegni_alle) {
+    av.hidden = false; av.classList.add("rosso");
+    av.textContent = "Il genitore ha chiesto di spegnere il computer alle " + ora(r.spegni_alle) + ". Salva quello che hai aperto.";
+  } else if (r.stato) {
+    av.hidden = false; av.textContent = r.stato_testo;
+  } else if (r.notte_dalle && r.notte_fino) {
+    av.hidden = false; av.textContent = "Di notte il computer riposa: dalle " + r.notte_dalle + " alle " + r.notte_fino + ".";
+  }
+  // Programmi.
+  const ul = $("programmi"); ul.textContent = "";
+  if (!r.programmi.length) {
+    const li = document.createElement("li"); li.className = "vuoto"; li.textContent = "Ancora nessun programma oggi."; ul.appendChild(li);
+  }
+  for (const p of r.programmi) {
+    const li = document.createElement("li");
+    const nome = document.createElement("div"); nome.className = "nome";
+    const b = document.createElement("b"); b.textContent = p.nome; nome.appendChild(b);
+    const s = document.createElement("span");
+    if (p.stato) { s.textContent = p.stato_testo; s.className = "no"; }
+    else if (p.limite !== null && p.limite !== undefined) { s.textContent = "Restano " + durata(p.rimasti) + " su " + durata(p.limite * 60); }
+    else { s.textContent = "Libero"; }
+    nome.appendChild(s); li.appendChild(nome);
+    const o = document.createElement("span"); o.className = "ora"; o.textContent = durata(p.secondi); li.appendChild(o);
+    if (p.stato || p.limite !== null && p.limite !== undefined) {
+      const c = document.createElement("button"); c.className = "chiedi"; c.type = "button"; c.textContent = "Chiedi";
+      c.onclick = () => apri(p); li.appendChild(c);
+    }
+    ul.appendChild(li);
+  }
+}
+
+function apri(p) {
+  appScelta = p; sceltaApp = 30;
+  $("dTitolo").textContent = p.nome;
+  $("dTesto").textContent = p.stato === "bloccata" || p.stato === "nuova"
+    ? "Chiedi al genitore di poterlo usare oggi per un po'."
+    : "Chiedi al genitore più tempo per questo programma, solo per oggi.";
+  scelte($("scelteApp"), sceltaApp, (m) => sceltaApp = m);
+  $("notaApp").value = "";
+  $("dialogo").showModal();
+}
+
+async function chiedi(corpo, bottone) {
+  bottone.disabled = true;
+  try {
+    const r = await fetch("chiedi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({}));
+    esito(r.ok ? (j.messaggio || "Richiesta inviata al genitore.") : (j.errore || "Non riesco a mandare la richiesta."));
+    return r.ok;
+  } catch {
+    esito("Il servizio EduWISP non risponde.");
+    return false;
+  } finally {
+    bottone.disabled = false;
+  }
+}
+
+async function aggiorna() {
+  try {
+    const r = await fetch("riepilogo", { cache: "no-store" });
+    if (r.ok) mostra(await r.json());
+    else $("titoloTempo").textContent = "Il servizio EduWISP non risponde";
+  } catch { $("titoloTempo").textContent = "Il servizio EduWISP non risponde"; }
+}
+
+scelte($("sceltePc"), sceltaPc, (m) => sceltaPc = m);
+$("chiediPc").onclick = async () => {
+  if (await chiedi({ minuti: sceltaPc, nota: $("notaPc").value.trim() }, $("chiediPc"))) $("notaPc").value = "";
+};
+$("dAnnulla").onclick = () => $("dialogo").close();
+$("dChiedi").onclick = async () => {
+  if (!appScelta) return;
+  const ok = await chiedi({ minuti: sceltaApp, pacchetto: appScelta.pacchetto, nome: appScelta.nome, nota: $("notaApp").value.trim() }, $("dChiedi"));
+  if (ok) $("dialogo").close();
+};
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("dialogo").open) window.close(); });
+aggiorna();
+setInterval(aggiorna, 15000);
+</script>
+</body>
+</html>

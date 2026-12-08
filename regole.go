@@ -41,6 +41,8 @@ type Regole struct {
 	RimozioneConsentita bool                  `json:"rimozione_consentita"`
 	// Versione che il genitore ha autorizzato a installare (ADR-0034); vuota = niente da installare.
 	AggiornamentoAutorizzato string `json:"aggiornamento_autorizzato"`
+	// Ora in cui il genitore vuole il PC spento (RFC 3339); vuota = niente.
+	SpegniAlle string `json:"spegni_alle"`
 }
 
 // Protetta: le protezioni contro la disinstallazione valgono per i minorenni non «liberati».

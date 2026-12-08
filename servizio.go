@@ -10,43 +10,115 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 // Segnalazione dell'agente: quale processo è in primo piano e da quanto il figlio non tocca nulla.
 type Segnalazione struct {
-	Tipo     string `json:"tipo"` // "uso" oppure "rimozione"
+	Tipo     string `json:"tipo"` // "uso", "rimozione", "riepilogo", "chiedi" oppure "aggiorna"
 	Pid      uint32 `json:"pid"`
 	Inattivo uint32 `json:"inattivo"`
+	// Solo per "chiedi": la richiesta fatta dalla finestra dell'icona.
+	Richiesta *Richiesta `json:"richiesta,omitempty"`
+	// Solo per "aggiorna": il programma nuovo scaricato a mano.
+	File string `json:"file,omitempty"`
 }
 
 type Risposta struct {
-	Ok        bool   `json:"ok"`
-	Messaggio string `json:"messaggio,omitempty"`
+	Ok        bool       `json:"ok"`
+	Messaggio string     `json:"messaggio,omitempty"`
+	Riepilogo *Riepilogo `json:"riepilogo,omitempty"`
+	Diagnosi  *Diagnosi  `json:"diagnosi,omitempty"`
 }
 
 type servizio struct {
-	conf    Configurazione
-	api     *Api
-	stato   *Stato
-	exe     string
-	mu      sync.Mutex
-	ultima  time.Time // ultima segnalazione dell'agente
-	pid     uint32
-	sess    uint32
-	inatt   uint32
-	avvisi  map[string]time.Time
-	mAvvisi sync.Mutex
-	pronto  bool
-	rimuovi bool
-	aggDisp *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
+	preavviso        *Preavviso // tra meno di 2 minuti il programma in primo piano si ferma
+	conf             Configurazione
+	api              *Api
+	stato            *Stato
+	exe              string
+	mu               sync.Mutex
+	ultima           time.Time // ultima segnalazione dell'agente
+	agenteAssenteDal time.Time // da quando manca l'agente in una sessione aperta
+	pid              uint32
+	sess             uint32
+	inatt            uint32
+	avvisi           map[string]time.Time
+	mAvvisi          sync.Mutex
+	pronto           bool
+	rimuovi          bool
+	aggDisp          *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
+	// Ultimo controllo dell'account di chi usa il PC: nil finché non c'è stato nessuno.
+	accountStandard *bool
+	// Diagnosi: avvio, ultimo contatto riuscito con il server e ultimo errore.
+	avviato        time.Time
+	ultimoContatto time.Time
+	ultimoErrore   string
+	erroreDal      time.Time
+}
+
+// Diagnosi: lo stato del servizio, mostrato nella finestra del doppio clic.
+type Diagnosi struct {
+	Versione       string `json:"versione"`
+	Avviato        string `json:"avviato"`
+	Collegato      bool   `json:"collegato"`
+	Server         string `json:"server"`
+	UltimoContatto string `json:"ultimo_contatto"`
+	UltimoErrore   string `json:"ultimo_errore"`
+	ErroreDal      string `json:"errore_dal"`
+}
+
+func istanteISO(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
+
+func (s *servizio) diagnosi() Diagnosi {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return Diagnosi{
+		Versione: Versione, Avviato: istanteISO(s.avviato), Collegato: s.conf.Token != "", Server: s.conf.Server,
+		UltimoContatto: istanteISO(s.ultimoContatto), UltimoErrore: s.ultimoErrore, ErroreDal: istanteISO(s.erroreDal),
+	}
+}
+
+// esitoServer annota com'è andata una chiamata al server; gli errori vanno nel registro
+// (lo stesso errore al massimo ogni 10 minuti, per non riempirlo).
+func (s *servizio) esitoServer(cosa string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil {
+		if s.ultimoErrore != "" {
+			log.Printf("server di nuovo raggiungibile")
+		}
+		s.ultimoContatto, s.ultimoErrore, s.erroreDal = time.Now(), "", time.Time{}
+		return
+	}
+	testo := cosa + ": " + err.Error()
+	if testo != s.ultimoErrore || time.Since(s.erroreDal) > 10*time.Minute {
+		log.Printf("server non raggiungibile (%s)", testo)
+		s.erroreDal = time.Now()
+	}
+	s.ultimoErrore = testo
+}
+
+// tuttiGliStack: dove si trova ogni goroutine, per capire che cosa ha bloccato il ciclo.
+func tuttiGliStack() string {
+	b := make([]byte, 1<<20)
+	return string(b[:runtime.Stack(b, true)])
 }
 
 func registro() {
@@ -57,6 +129,8 @@ func registro() {
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err == nil {
 		log.SetOutput(f)
+		// Qualsiasi errore fatale del processo, in qualunque parte, finisce qui con il punto esatto.
+		_ = debug.SetCrashOutput(f, debug.CrashOptions{})
 	}
 }
 
@@ -64,12 +138,21 @@ func registro() {
 func Servizio() {
 	registro()
 	err := AvviaServizio(NomeServizio, func(fermati <-chan struct{}) {
+		// Un errore fatale finisce nel registro con il punto esatto: senza, il servizio sparirebbe
+		// in silenzio (Windows lo riavvia, ma nessuno saprebbe perché).
+		defer func() {
+			if e := recover(); e != nil {
+				log.Printf("ERRORE FATALE: %v\n%s", e, debug.Stack())
+				panic(e)
+			}
+		}()
 		s := &servizio{stato: NuovoStato(), avvisi: map[string]time.Time{}}
 		s.exe, _ = os.Executable()
 		if err := caricaJSON(FileConfigurazione(), &s.conf); err != nil {
 			log.Printf("configurazione mancante: %v", err)
 		}
 		_ = caricaJSON(FileStato(), s.stato)
+		s.stato.TogliSistema()
 		s.api = NuovaApi(s.conf.Server, s.conf.Token)
 		s.ciclo(fermati)
 	})
@@ -85,14 +168,30 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 	var versione int
 	var ultimoStato, ultimaNovita, ultimoSalvataggio, ultimoControllo time.Time
 	avvio := time.Now()
-	log.Printf("servizio avviato, versione %s", Versione)
+	s.mu.Lock()
+	s.avviato = avvio
+	s.mu.Unlock()
+	log.Printf("servizio avviato, versione %s, server %q, collegato %v", Versione, s.conf.Server, s.conf.Token != "")
 	rimuoviVecchio() // pulisce il programma sostituito da un aggiornamento precedente
+	// Sorveglianza: se il ciclo resta fermo (una chiamata di sistema che non torna), il processo
+	// esce in modo non pulito e il Gestore servizi lo riavvia dopo 2 secondi.
+	var battitoVisto atomic.Int64
+	battitoVisto.Store(time.Now().UnixNano())
+	go func() {
+		for range time.Tick(30 * time.Second) {
+			if fermo := time.Since(time.Unix(0, battitoVisto.Load())); fermo > 3*time.Minute {
+				log.Printf("ciclo fermo da %s: riavvio del servizio\n%s", fermo.Round(time.Second), tuttiGliStack())
+				os.Exit(2)
+			}
+		}
+	}()
 	for {
 		select {
 		case <-fermati:
 			_ = s.stato.Salva(FileStato())
 			return
 		case adesso := <-battito.C:
+			battitoVisto.Store(adesso.UnixNano())
 			s.conta(adesso)
 			// All'avvio non si blocca nulla finché non si aggiornano le regole dal server, così
 			// una regola vecchia (per esempio la fascia notturna di ieri) non chiude la sessione.
@@ -101,12 +200,17 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 				s.applica(adesso)
 			}
 			s.agente()
+			s.spegnimento(adesso)
 			if s.conf.Token != "" && adesso.Sub(ultimaNovita) >= 15*time.Second {
 				ultimaNovita = adesso
-				if v, err := s.api.Novita(); err == nil {
+				v, err := s.api.Novita()
+				s.esitoServer("novità", err)
+				if err == nil {
 					s.pronto = true
 					if v != versione {
-						if r, err := s.api.Regole(); err == nil {
+						r, err := s.api.Regole()
+						s.esitoServer("regole", err)
+						if err == nil {
 							s.stato.Aggiorna(r)
 							versione = v
 						}
@@ -143,8 +247,8 @@ func (s *servizio) invia() {
 	agg := s.aggDisp
 	s.mu.Unlock()
 	r, err := s.api.Stato(uso, s.protezioni(), app, agg)
+	s.esitoServer("stato", err)
 	if err != nil {
-		log.Printf("stato non inviato: %v", err)
 		return
 	}
 	if app != nil {
@@ -184,11 +288,35 @@ func (s *servizio) controllaAggiornamenti() {
 
 // protezioni: il servizio risponde; l'agente c'è se nessuno è davanti al PC o se si è fatto sentire.
 func (s *servizio) protezioni() map[string]bool {
+	sess := SessioneConsole()
+	// Un amministratore può creare account e fermare il controllo: il genitore riceve un avviso.
+	if sess != nessunaSessione && SessioneAttiva(sess) {
+		if admin, err := AmministratoreNellaSessione(sess); err == nil {
+			standard := !admin
+			s.mu.Lock()
+			s.accountStandard = &standard
+			s.mu.Unlock()
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sess := SessioneConsole()
 	agente := sess == nessunaSessione || !SessioneAttiva(sess) || time.Since(s.ultima) < 30*time.Second
-	return map[string]bool{"service": true, "agent": agente}
+	// Accesso, uscita, spegnimento e aggiornamento lasciano la sessione senza icona per qualche
+	// secondo: non è una protezione spenta. Lo diventa solo se manca per più di 90 secondi.
+	switch {
+	case agente:
+		s.agenteAssenteDal = time.Time{}
+	case s.agenteAssenteDal.IsZero():
+		s.agenteAssenteDal = time.Now()
+		agente = true
+	default:
+		agente = time.Since(s.agenteAssenteDal) < 90*time.Second
+	}
+	p := map[string]bool{"service": true, "agent": agente}
+	if s.accountStandard != nil {
+		p["standard_account"] = *s.accountStandard
+	}
+	return p
 }
 
 // conta: due secondi al programma in primo piano, se il figlio sta usando il PC.
@@ -203,6 +331,9 @@ func (s *servizio) conta(adesso time.Time) {
 	if err != nil {
 		return
 	}
+	if DiSistema(percorso, CartellaWindows()) {
+		return
+	}
 	p := Programma(percorso)
 	s.stato.Conta(p, NomeLeggibile(p), 2, adesso)
 }
@@ -215,6 +346,38 @@ func (s *servizio) avvisa(chiave string, ogni time.Duration) bool {
 	}
 	s.avvisi[chiave] = time.Now()
 	return true
+}
+
+// spegnimento: il genitore ha chiesto di spegnere il PC; prima si avvisa chi lo usa di salvare.
+func (s *servizio) spegnimento(adesso time.Time) {
+	alle, fatto := s.stato.Spegni()
+	azione, t := Spegnimento(alle, fatto, adesso)
+	switch azione {
+	case SpegniAvvisa:
+		sess := SessioneConsole()
+		if sess == nessunaSessione || !SessioneAttiva(sess) {
+			return
+		}
+		manca := t.Sub(adesso)
+		chiave := "spegni:" + alle
+		if manca <= 70*time.Second {
+			chiave = "spegni-ultimo:" + alle
+		}
+		if s.avvisa(chiave, 24*time.Hour) {
+			minuti := int((manca + 59*time.Second) / time.Minute)
+			testo := fmt.Sprintf("Il genitore ha chiesto di spegnere il computer alle %s (tra %d minuti).\n\nSalva subito quello che hai aperto: quello che non è salvato andrà perso.", t.Local().Format("15:04"), minuti)
+			go Messaggio(sess, "EduWISP", testo, false, 60)
+		}
+	case SpegniOra:
+		s.stato.SegnaSpento(alle)
+		_ = s.stato.Salva(FileStato())
+		log.Printf("spegnimento chiesto dal genitore per le %s", t.Local().Format("15:04"))
+		if err := exec.Command("shutdown.exe", "/s", "/f", "/t", "0", "/c", "Spegnimento chiesto dal genitore (EduWISP)").Run(); err != nil {
+			log.Printf("spegnimento non riuscito: %v", err)
+		}
+	case SpegniScaduto:
+		s.stato.SegnaSpento(alle)
+	}
 }
 
 // applica le regole: il programma in primo piano o tutto il PC.
@@ -237,12 +400,14 @@ func (s *servizio) applica(adesso time.Time) {
 		return
 	}
 	percorso, err := PercorsoDi(pid)
-	if err != nil {
+	// Un componente di Windows non si chiude mai: alcuni sono critici (csrss.exe).
+	if err != nil || DiSistema(percorso, CartellaWindows()) {
 		return
 	}
 	p := Programma(percorso)
 	m := Valuta(p, &r, uso, adesso)
 	if m == Libero {
+		s.preparaPreavviso(p, &r, uso, adesso)
 		return
 	}
 	if m.Tutto() {
@@ -259,11 +424,23 @@ func (s *servizio) applica(adesso time.Time) {
 	}
 }
 
+// preparaPreavviso: a 2 minuti dal blocco l'icona mostra un fumetto (lo legge dal riepilogo).
+// Il blocco poi arriva puntuale: applica gira ogni 2 secondi.
+func (s *servizio) preparaPreavviso(p string, r *Regole, uso map[string]int64, adesso time.Time) {
+	var pv *Preavviso
+	if sec, m, ok := PrimaDelBlocco(p, r, uso, adesso); ok && sec <= SecondiPreavviso {
+		pv = NuovoPreavviso(p, NomeLeggibile(p), sec, m)
+	}
+	s.mu.Lock()
+	s.preavviso = pv
+	s.mu.Unlock()
+}
+
 // fermaTutto avvisa il figlio e torna alla schermata di accesso; a tempo finito propone di chiedere altri minuti.
 func (s *servizio) fermaTutto(sess uint32, m Motivo) {
 	if (m == LimiteGiornaliero || m == LimiteDispositivo) && s.conf.Token != "" && s.avvisa("extra", 10*time.Minute) {
 		if Messaggio(sess, "EduWISP", m.Testo()+"\n\nVuoi chiedere 15 minuti in più al genitore?", true, 30) {
-			if err := s.api.TempoExtra(15, "Dal computer"); err == nil {
+			if err := s.api.TempoExtra(15, "Dal computer", "", ""); err == nil {
 				Messaggio(sess, "EduWISP", "Richiesta inviata. Se il genitore dice sì, potrai rientrare.", false, 10)
 			}
 		}
@@ -313,20 +490,29 @@ func (s *servizio) canale() {
 }
 
 func (s *servizio) cliente(h syscall.Handle) {
-	defer ChiudiCanale(h)
+	// Il canale si chiude una volta sola, con f.Close: chiuderlo anche a mano lasciava a Go una
+	// seconda chiusura (alla pulizia della memoria) che poteva colpire un canale nuovo con lo
+	// stesso numero, e la sua risposta andava persa («I/O operation aborted», EOF).
+	f := os.NewFile(uintptr(h), "canale")
+	defer func() {
+		ScollegaCanale(h)
+		_ = f.Close()
+	}()
 	pid := ClienteDelCanale(h)
 	percorso, err := PercorsoDi(pid)
-	if err != nil || !strings.EqualFold(percorso, s.exe) {
-		return
-	}
+	nostro := err == nil && strings.EqualFold(percorso, s.exe)
 	sess, _ := SessioneDi(pid)
-	f := os.NewFile(uintptr(h), "canale")
 	riga, err := bufio.NewReaderSize(f, 4096).ReadString('\n')
 	if err != nil {
 		return
 	}
 	var m Segnalazione
 	if json.Unmarshal([]byte(riga), &m) != nil {
+		return
+	}
+	// Un altro programma (il nuovo eseguibile lanciato a mano) può solo chiedere la diagnosi o proporre un aggiornamento,
+	// che si installa dopo la verifica della firma e l'autorizzazione del genitore.
+	if !nostro && m.Tipo != "aggiorna" && m.Tipo != "diagnosi" {
 		return
 	}
 	risposta := Risposta{Ok: true}
@@ -340,9 +526,115 @@ func (s *servizio) cliente(h syscall.Handle) {
 		}
 	case "rimozione":
 		risposta = s.chiediRimozione()
+	case "riepilogo":
+		adesso := time.Now()
+		uso, r := s.stato.Fotografia(adesso)
+		rp := FaiRiepilogo(uso, s.stato.NomiNoti(), r, adesso)
+		rp.Collegato = s.conf.Token != ""
+		s.mu.Lock()
+		rp.Preavviso = s.preavviso
+		s.mu.Unlock()
+		risposta.Riepilogo = &rp
+	case "chiedi":
+		risposta = s.chiedi(m.Richiesta)
+	case "aggiorna":
+		risposta = s.aggiornaAMano(m.File)
+	case "diagnosi":
+		d := s.diagnosi()
+		risposta.Diagnosi = &d
 	}
 	b, _ := json.Marshal(risposta)
 	_, _ = f.Write(append(b, '\n'))
+}
+
+// aggiornaAMano: qualcuno ha lanciato a mano una versione nuova. Si installa come gli aggiornamenti
+// automatici: firma verificata e poi solo dopo «Autorizza» (con PIN o impronta) nell'app Genitore.
+func (s *servizio) aggiornaAMano(file string) Risposta {
+	if s.conf.Token == "" {
+		return Risposta{Messaggio: "Questo computer non è collegato a un genitore."}
+	}
+	if file == "" || !strings.EqualFold(filepath.Ext(file), ".exe") {
+		return Risposta{Messaggio: "File non valido."}
+	}
+	if !s.avvisa("aggiorna-a-mano", 30*time.Second) {
+		return Risposta{Messaggio: "Aspetta qualche secondo prima di riprovare."}
+	}
+	in, err := os.Open(file)
+	if err != nil {
+		return Risposta{Messaggio: "Non riesco a leggere il file: " + err.Error()}
+	}
+	dati, err := io.ReadAll(io.LimitReader(in, 64<<20))
+	in.Close()
+	if err != nil {
+		return Risposta{Messaggio: "Non riesco a leggere il file: " + err.Error()}
+	}
+	versione, err := VerificaFile(dati)
+	if err != nil {
+		log.Printf("aggiornamento a mano rifiutato: %v", err)
+		return Risposta{Messaggio: err.Error()}
+	}
+	nuovo := CartellaProgramma() + `\eduwisp-figlio.exe.nuovo`
+	if err := os.WriteFile(nuovo, dati, 0o755); err != nil {
+		return Risposta{Messaggio: "Non riesco a preparare l'aggiornamento: " + err.Error()}
+	}
+	log.Printf("aggiornamento a mano %s verificato, in attesa del genitore", versione)
+	s.mu.Lock()
+	s.aggDisp = &Aggiornamento{Versione: versione, File: nuovo}
+	s.mu.Unlock()
+	go s.invia()
+	return Risposta{Ok: true, Messaggio: "Versione " + versione + " verificata. Si installa quando il genitore tocca «Autorizza» nell'app EduWISP Genitore (con PIN o impronta)."}
+}
+
+// AggiornaAMano: comando «eduwisp-figlio aggiorna [FILE]», anche senza essere amministratore.
+func AggiornaAMano(file string) error {
+	msg, err := PropostaAggiornamento(file)
+	if err != nil {
+		return err
+	}
+	fmt.Println(msg)
+	return nil
+}
+
+// PropostaAggiornamento passa al servizio il programma [file] (vuoto: questo stesso) da verificare.
+func PropostaAggiornamento(file string) (string, error) {
+	if file == "" {
+		var err error
+		if file, err = os.Executable(); err != nil {
+			return "", err
+		}
+	}
+	if a, err := filepath.Abs(file); err == nil {
+		file = a
+	}
+	r, err := parla(Segnalazione{Tipo: "aggiorna", File: file})
+	if err != nil {
+		return "", err
+	}
+	if !r.Ok {
+		return "", errors.New(r.Messaggio)
+	}
+	return r.Messaggio, nil
+}
+
+// chiedi: il figlio chiede dalla finestra dell'icona minuti in più, per il PC o per un programma.
+func (s *servizio) chiedi(q *Richiesta) Risposta {
+	if q == nil || !q.Valida() {
+		return Risposta{Messaggio: "Richiesta non valida."}
+	}
+	if s.conf.Token == "" {
+		return Risposta{Messaggio: "Questo computer non è collegato a un genitore."}
+	}
+	if !s.avvisa("chiedi", 15*time.Second) {
+		return Risposta{Messaggio: "Aspetta qualche secondo prima di chiedere di nuovo."}
+	}
+	if err := s.api.TempoExtra(q.Minuti, q.Nota, q.Pacchetto, q.Nome); err != nil {
+		var e *ErroreApi
+		if errors.As(err, &e) && e.Codice < 500 {
+			return Risposta{Messaggio: e.Messaggio}
+		}
+		return Risposta{Messaggio: "Non riesco a contattare il server: riprova tra poco."}
+	}
+	return Risposta{Ok: true, Messaggio: "Richiesta inviata: il genitore la vede nell'app EduWISP Genitore."}
 }
 
 func (s *servizio) chiediRimozione() Risposta {
@@ -374,9 +666,15 @@ func (s *servizio) disinstalla() {
 
 // Agente: nella sessione del figlio, ogni due secondi dice al servizio cosa è in primo piano.
 func Agente() {
+	go func() {
+		if err := AvviaIcona(); err != nil {
+			log.Printf("icona non disponibile: %v", err)
+		}
+	}()
 	for {
 		pid := PrimoPiano()
-		if pid != 0 {
+		// La finestra di EduWISP non si segnala: non conta come uso e non va chiusa.
+		if pid != 0 && !icona.Load().NostraFinestra(pid) {
 			_, _ = parla(Segnalazione{Tipo: "uso", Pid: pid, Inattivo: SecondiInattivo()})
 		}
 		time.Sleep(2 * time.Second)

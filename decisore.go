@@ -57,6 +57,45 @@ var Essenziali = map[string]bool{
 	"shellhost.exe": true, "widgets.exe": true, "": true,
 }
 
+// ProgrammiUtenteDiWindows: stanno nella cartella di Windows ma il genitore li vede e li può
+// regolare come gli altri programmi.
+var ProgrammiUtenteDiWindows = map[string]bool{
+	"cmd.exe": true, "powershell.exe": true, "powershell_ise.exe": true, "notepad.exe": true,
+	"mspaint.exe": true, "regedit.exe": true, "write.exe": true,
+}
+
+// SistemaNoti: componenti di Windows riconosciuti dal nome, anche dove manca il percorso (stato
+// salvato da versioni precedenti). Alcuni sono critici: chiuderli fa ripartire il PC.
+var SistemaNoti = map[string]bool{
+	"csrss.exe": true, "wwahost.exe": true, "dwm.exe": true, "sihost.exe": true,
+	"winlogon.exe": true, "wininit.exe": true, "smss.exe": true, "lsass.exe": true,
+	"services.exe": true, "svchost.exe": true, "fontdrvhost.exe": true, "runtimebroker.exe": true,
+	"taskhostw.exe": true, "ctfmon.exe": true, "dllhost.exe": true, "rundll32.exe": true,
+	"conhost.exe": true, "openwith.exe": true, "pickerhost.exe": true, "taskmgr.exe": true,
+	"useroobebroker.exe": true, "securityhealthsystray.exe": true, "smartscreen.exe": true,
+	"lockscreencontent.exe": true, "userinit.exe": true, "werfault.exe": true,
+}
+
+// Nascosto: programma che il genitore non vede e non regola (sistema o essenziale).
+func Nascosto(p string) bool { return Essenziali[p] || SistemaNoti[p] }
+
+// DiSistema: componente di Windows (nella cartella di sistema), da non contare, non mostrare e
+// non chiudere mai. Fanno eccezione pochi programmi d'uso comune (ProgrammiUtenteDiWindows).
+func DiSistema(percorso, cartellaWindows string) bool {
+	p := Programma(percorso)
+	if ProgrammiUtenteDiWindows[p] {
+		return false
+	}
+	if Nascosto(p) {
+		return true
+	}
+	cartella := strings.TrimRight(strings.ToLower(strings.ReplaceAll(cartellaWindows, "/", `\`)), `\`)
+	if cartella == "" {
+		return false
+	}
+	return strings.HasPrefix(strings.ToLower(strings.ReplaceAll(percorso, "/", `\`)), cartella+`\`)
+}
+
 // Programma: nome dell'eseguibile in minuscolo, per esempio "chrome.exe".
 func Programma(percorso string) string {
 	p := strings.ReplaceAll(percorso, "/", `\`)
@@ -177,6 +216,59 @@ func Generale(r *Regole, uso map[string]int64, adesso time.Time) Motivo {
 	return Libero
 }
 
+// PrimaDelBlocco: fra quanti secondi il programma p, che adesso si può usare, verrà fermato (tempo
+// del programma, tempo di oggi o inizio della notte) e perché; ok=false se nessun limite lo ferma.
+// Serve al preavviso di 2 minuti, con la stessa logica dell'app Android.
+func PrimaDelBlocco(p string, r *Regole, uso map[string]int64, adesso time.Time) (int64, Motivo, bool) {
+	if esente(p, r) {
+		return 0, Libero, false
+	}
+	var secondi int64
+	motivo := Libero
+	prendi := func(s int64, m Motivo) {
+		if s > 0 && (motivo == Libero || s < secondi) {
+			secondi, motivo = s, m
+		}
+	}
+	usata := usoComplessivo(uso, r)[p]
+	extra := r.TempoExtraApp[p]
+	var fineExtra int64
+	for _, e := range extra {
+		if usata < e.fine() && e.fine() > fineExtra {
+			fineExtra = e.fine()
+		}
+	}
+	if fineExtra > 0 {
+		// Con il tempo extra del programma contano solo la sua fine e la notte.
+		prendi(fineExtra-usata, LimiteApp)
+	} else {
+		if lim, ok := r.LimitiApp[p]; ok {
+			tot := lim
+			for _, e := range extra {
+				tot += e.Minuti
+			}
+			prendi(int64(tot)*60-usata, LimiteApp)
+		}
+		if v, ok := restano(r.LimiteGiornaliero, usoTotale(uso, r), r); ok {
+			prendi(v, LimiteGiornaliero)
+		}
+		if v, ok := restano(r.LimiteDispositivo, usoDispositivo(uso, r), r); ok {
+			prendi(v, LimiteDispositivo)
+		}
+	}
+	if dalle, ok := orario(r.NotteDalle); ok && !inNotte(r, adesso) {
+		if _, ok2 := orario(r.NotteFino); ok2 {
+			ora := int64(adesso.Hour()*3600 + adesso.Minute()*60 + adesso.Second())
+			s := int64(dalle)*60 - ora
+			if s <= 0 {
+				s += 86400
+			}
+			prendi(s, Notte)
+		}
+	}
+	return secondi, motivo, motivo != Libero
+}
+
 // Valuta decide se il programma p si può usare adesso, con la stessa logica dell'app Android.
 func Valuta(p string, r *Regole, uso map[string]int64, adesso time.Time) Motivo {
 	if esente(p, r) {
@@ -215,4 +307,35 @@ func Valuta(p string, r *Regole, uso map[string]int64, adesso time.Time) Motivo 
 		}
 	}
 	return Generale(r, uso, adesso)
+}
+
+// AzioneSpegni: cosa fare adesso con lo spegnimento chiesto dal genitore.
+type AzioneSpegni int
+
+const (
+	SpegniNiente  AzioneSpegni = iota
+	SpegniAvvisa               // manca ancora: avvisare chi usa il PC di salvare
+	SpegniOra                  // è l'ora
+	SpegniScaduto              // il PC era spento all'ora chiesta: non si rispegne all'accensione
+)
+
+// RitardoMassimoSpegni: oltre, lo spegnimento chiesto non vale più.
+const RitardoMassimoSpegni = 10 * time.Minute
+
+// Spegnimento decide da spegni_alle ([alle]) e dall'ultimo spegnimento già fatto ([fatto]).
+func Spegnimento(alle, fatto string, adesso time.Time) (AzioneSpegni, time.Time) {
+	if alle == "" || alle == fatto {
+		return SpegniNiente, time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339, alle)
+	if err != nil {
+		return SpegniNiente, time.Time{}
+	}
+	switch {
+	case !adesso.Before(t.Add(RitardoMassimoSpegni)):
+		return SpegniScaduto, t
+	case !adesso.Before(t):
+		return SpegniOra, t
+	}
+	return SpegniAvvisa, t
 }

@@ -28,7 +28,9 @@ type Stato struct {
 	Nomi       map[string]string `json:"nomi"`
 	AppInviate int               `json:"app_inviate"`
 	Regole     Regole            `json:"regole"`
-	mu         sync.Mutex
+	// Ultimo spegnimento chiesto dal genitore e già fatto (il suo spegni_alle).
+	SpentoPer string `json:"spento_per"`
+	mu        sync.Mutex
 }
 
 func caricaJSON(percorso string, v any) error {
@@ -83,6 +85,17 @@ func (s *Stato) nuovoGiorno(adesso time.Time) {
 }
 
 // Fotografia: copia dell'uso di oggi e delle regole valide oggi, per decidere senza blocchi.
+// NomiNoti: copia dei nomi leggibili dei programmi visti su questo PC.
+func (s *Stato) NomiNoti() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := make(map[string]string, len(s.Nomi))
+	for k, v := range s.Nomi {
+		n[k] = v
+	}
+	return n
+}
+
 func (s *Stato) Fotografia(adesso time.Time) (map[string]int64, Regole) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,7 +119,7 @@ func (s *Stato) DaInviare() ([]UsoApp, []AppNota) {
 	defer s.mu.Unlock()
 	uso := []UsoApp{}
 	for p, sec := range s.Uso {
-		if !Essenziali[p] {
+		if !Nascosto(p) {
 			uso = append(uso, UsoApp{p, s.Nomi[p], sec})
 		}
 	}
@@ -115,13 +128,44 @@ func (s *Stato) DaInviare() ([]UsoApp, []AppNota) {
 	if len(s.Nomi) != s.AppInviate {
 		app = []AppNota{}
 		for p, n := range s.Nomi {
-			if !Essenziali[p] {
+			if !Nascosto(p) {
 				app = append(app, AppNota{p, n})
 			}
 		}
 		sort.Slice(app, func(i, j int) bool { return app[i].Pacchetto < app[j].Pacchetto })
 	}
 	return uso, app
+}
+
+// TogliSistema toglie dallo stato salvato i componenti di Windows contati dalle versioni
+// precedenti: l'elenco cambia, quindi al prossimo invio il server riceve quello pulito.
+func (s *Stato) TogliSistema() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for p := range s.Nomi {
+		if Nascosto(p) {
+			delete(s.Nomi, p)
+			delete(s.Uso, p)
+		}
+	}
+	for p := range s.Uso {
+		if Nascosto(p) {
+			delete(s.Uso, p)
+		}
+	}
+}
+
+// Spegni: spegni_alle delle regole attuali e ultimo spegnimento già fatto.
+func (s *Stato) Spegni() (alle, fatto string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Regole.SpegniAlle, s.SpentoPer
+}
+
+func (s *Stato) SegnaSpento(alle string) {
+	s.mu.Lock()
+	s.SpentoPer = alle
+	s.mu.Unlock()
 }
 
 func (s *Stato) AppConfermate(n int) {

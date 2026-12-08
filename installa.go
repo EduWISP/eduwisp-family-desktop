@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +23,14 @@ const (
 	// SYSTEM può tutto; amministratori e utenti possono solo vedere lo stato: niente arresto, modifica o cancellazione.
 	SicurezzaServizio = "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;CCLCSWLOCRRC;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)"
 )
+
+// CartellaWindows: di solito C:\Windows.
+func CartellaWindows() string {
+	if c := os.Getenv("SystemRoot"); c != "" {
+		return c
+	}
+	return `C:\Windows`
+}
 
 func CartellaDati() string       { return filepath.Join(os.Getenv("ProgramData"), "EduWISP", "Figlio") }
 func CartellaProgramma() string  { return filepath.Join(os.Getenv("ProgramFiles"), "EduWISP", "Figlio") }
@@ -69,6 +78,11 @@ func copiaFile(da, a string) error {
 
 // Installa: collega il PC al figlio con il codice dato dal genitore e installa il servizio protetto.
 func Installa(server, codice string) error {
+	// Già installato: questo programma diventa una proposta di aggiornamento per il genitore.
+	if esegui("sc.exe", "query", NomeServizio) == nil {
+		fmt.Println("EduWISP è già installato: propongo questa versione come aggiornamento.")
+		return AggiornaAMano("")
+	}
 	if esegui("net", "session") != nil {
 		return fmt.Errorf("serve un amministratore: apri il Prompt dei comandi con «Esegui come amministratore»")
 	}
@@ -152,10 +166,10 @@ func Disinstalla() error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(r.Messaggio)
 	if !r.Ok {
-		return fmt.Errorf("disinstallazione non consentita")
+		return errors.New(r.Messaggio)
 	}
+	fmt.Println(r.Messaggio)
 	for i := 0; i < 30; i++ {
 		if esegui("sc.exe", "query", NomeServizio) != nil {
 			break
