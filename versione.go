@@ -3,4 +3,4 @@
 
 package main
 
-const Versione = "0.1.2-alpha.1"
+const Versione = "1.0.0-beta.1"

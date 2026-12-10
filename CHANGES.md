@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+### 1.0.0-beta.1\n\n- Prima beta della piattaforma EduWISP. / *First platform beta.*
+
 ### 0.1.2-alpha.1
 
 - **Linux** (Ubuntu e Debian con GNOME): servizio systemd, agente nella sessione, estensione di GNOME Shell con il tempo che resta in alto a destra e il pulsante per chiedere tempo in più, avvisi come notifiche, installazione con `sudo ./eduwisp-figlio-linux-amd64 installa`. Stesse regole e stessi aggiornamenti firmati di Windows. / *Linux support (Ubuntu/Debian GNOME).*
