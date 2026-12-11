@@ -1,7 +1,7 @@
 name: Release
 
 # Un tag v* costruisce gli eseguibili (Windows e Linux), fa firmare quello di Windows da SignPath
-# (Authenticode, quando attivo) e li pubblica come release; poi .infra/firma-aggiornamento.py
+# (Authenticode, quando attivo) e li pubblica come release; poi .infra/sign-update.py
 # aggiunge le firme .ed25519, calcolate sui file finali (ADR-0034).
 on:
   push:
