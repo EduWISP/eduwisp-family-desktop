@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -101,6 +102,45 @@ func (a *Api) chiama(metodo, percorso string, corpo any, risposta any) error {
 		return json.Unmarshal(dati, risposta)
 	}
 	return nil
+}
+
+// ScaricaLista salva in [dest] il filtro di Bloom di una categoria del filtro web (ADR-0042).
+func (a *Api) ScaricaLista(categoria, dest string) error {
+	req, err := http.NewRequest(http.MethodGet, a.Server+"/api/family/v1/telefono/filtro-web/liste/"+categoria, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "EduWISP-Figlio-"+NomeSistema()+"/"+Versione)
+	req.Header.Set("Authorization", "Bearer "+a.Token)
+	c := *a.http
+	c.Timeout = 5 * time.Minute
+	res, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return &ErroreApi{res.StatusCode, fmt.Sprintf("errore %d", res.StatusCode)}
+	}
+	f, err := os.OpenFile(dest, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, io.LimitReader(res.Body, 128<<20))
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	return err
+}
+
+// SitoBloccato: al server solo il nome del sito e la categoria, mai la navigazione.
+func (a *Api) SitoBloccato(sito, categoria string) error {
+	return a.chiama(http.MethodPost, "filtro-web/bloccato", map[string]string{"sito": sito, "categoria": categoria}, nil)
+}
+
+// ChiediSito: il figlio chiede di aprire un sito bloccato; decide il genitore.
+func (a *Api) ChiediSito(sito, nota string) error {
+	return a.chiama(http.MethodPost, "filtro-web/richiesta", map[string]string{"sito": sito, "nota": nota}, nil)
 }
 
 // Collegamento: risposta di /collega, mostrata una sola volta.

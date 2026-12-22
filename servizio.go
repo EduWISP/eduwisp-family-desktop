@@ -61,6 +61,8 @@ type servizio struct {
 	pronto           bool
 	rimuovi          bool
 	aggDisp          *Aggiornamento // aggiornamento scaricato e verificato, in attesa dell'ok del genitore
+	filtro           *Filtro        // filtro web per età (ADR-0042)
+	allineando       sync.Mutex
 	// Ultimo controllo dell'account di chi usa il PC: nil finché non c'è stato nessuno.
 	accountStandard *bool
 	// Diagnosi: avvio, ultimo contatto riuscito con il server e ultimo errore.
@@ -157,6 +159,11 @@ func Servizio() {
 		s.stato.TogliSistema()
 		s.stato.AggiornaNomi(NomeLeggibile)
 		s.api = NuovaApi(s.conf.Server, s.conf.Token)
+		s.filtro = NuovoFiltro(func(sito, categoria string) {
+			if s.conf.Token != "" {
+				s.esitoServer("sito bloccato", s.api.SitoBloccato(sito, categoria))
+			}
+		})
 		s.ciclo(fermati)
 	})
 	if err != nil {
@@ -169,7 +176,7 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 	battito := time.NewTicker(2 * time.Second)
 	defer battito.Stop()
 	var versione int
-	var ultimoStato, ultimaNovita, ultimoSalvataggio, ultimoControllo time.Time
+	var ultimoStato, ultimaNovita, ultimoSalvataggio, ultimoControllo, ultimoFiltro time.Time
 	avvio := time.Now()
 	s.mu.Lock()
 	s.avviato = avvio
@@ -232,6 +239,11 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 				ultimoStato = adesso
 				s.invia()
 			}
+			// Filtro web: le regole possono essere cambiate, le liste invecchiano e le reti cambiano.
+			if (s.pronto || adesso.Sub(avvio) > 3*time.Minute) && adesso.Sub(ultimoFiltro) >= 30*time.Second {
+				ultimoFiltro = adesso
+				go s.allineaFiltro(adesso)
+			}
 			if adesso.Sub(ultimoSalvataggio) >= 30*time.Second {
 				ultimoSalvataggio = adesso
 				_ = s.stato.Salva(FileStato())
@@ -242,6 +254,20 @@ func (s *servizio) ciclo(fermati <-chan struct{}) {
 			}
 		}
 	}
+}
+
+// allineaFiltro: uno alla volta (scaricare una lista può durare).
+func (s *servizio) allineaFiltro(adesso time.Time) {
+	if !s.allineando.TryLock() {
+		return
+	}
+	defer s.allineando.Unlock()
+	var fw *FiltroWeb
+	if s.conf.Token != "" {
+		_, r := s.stato.Fotografia(adesso)
+		fw = r.FiltroWeb
+	}
+	s.filtro.Allinea(fw, s.api.ScaricaLista, adesso)
 }
 
 func (s *servizio) invia() {
@@ -316,6 +342,9 @@ func (s *servizio) protezioni() map[string]bool {
 		agente = time.Since(s.agenteAssenteDal) < 90*time.Second
 	}
 	p := map[string]bool{"service": true, "agent": agente}
+	if s.filtro != nil && s.filtro.Attivo() {
+		p["web_filter"] = s.filtro.Funziona()
+	}
 	if s.accountStandard != nil {
 		p["standard_account"] = *s.accountStandard
 	}
@@ -518,6 +547,13 @@ func (s *servizio) cliente(f io.ReadWriter, pid uint32) {
 		uso, r := s.stato.Fotografia(adesso)
 		rp := FaiRiepilogo(uso, s.stato.NomiNoti(), r, adesso)
 		rp.Collegato = s.conf.Token != ""
+		if s.filtro != nil && s.filtro.Attivo() {
+			rp.FiltroWeb = true
+			for _, b := range s.filtro.Recenti(adesso) {
+				b.Categoria = s.filtro.NomeCategoria(b.Categoria)
+				rp.SitiBloccati = append(rp.SitiBloccati, b)
+			}
+		}
 		s.mu.Lock()
 		rp.Preavviso = s.preavviso
 		s.mu.Unlock()
@@ -614,6 +650,16 @@ func (s *servizio) chiedi(q *Richiesta) Risposta {
 	if !s.avvisa("chiedi", 15*time.Second) {
 		return Risposta{Messaggio: "Aspetta qualche secondo prima di chiedere di nuovo."}
 	}
+	if q.Sito != "" {
+		if err := s.api.ChiediSito(normalizzaNome(q.Sito), q.Nota); err != nil {
+			var e *ErroreApi
+			if errors.As(err, &e) && e.Codice < 500 {
+				return Risposta{Messaggio: e.Messaggio}
+			}
+			return Risposta{Messaggio: "Non riesco a contattare il server: riprova tra poco."}
+		}
+		return Risposta{Ok: true, Messaggio: "Richiesta inviata: se il genitore è d'accordo, il sito si apre."}
+	}
 	if err := s.api.TempoExtra(q.Minuti, q.Nota, q.Pacchetto, q.Nome); err != nil {
 		var e *ErroreApi
 		if errors.As(err, &e) && e.Codice < 500 {
@@ -644,6 +690,9 @@ func (s *servizio) chiediRimozione() Risposta {
 // disinstalla: solo con il consenso (TogliInstallazione è diversa per ogni sistema).
 func (s *servizio) disinstalla() {
 	log.Printf("disinstallazione consentita")
+	if s.filtro != nil {
+		s.filtro.Spegni() // il DNS del computer torna com'era
+	}
 	TogliInstallazione()
 }
 

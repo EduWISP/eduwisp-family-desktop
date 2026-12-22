@@ -49,6 +49,17 @@ Porta il controllo familiare di EduWISP ([ADR-0024](https://eduwisp.org/docs/dec
 
 *Mac: root LaunchDaemon, per-user LaunchAgent, Unix socket with LOCAL_PEERPID, foreground app via lsappinfo, idle via ioreg, menu bar icon and window in JXA (no TCC permissions needed). Not Apple-signed yet: download with curl.*
 
+### Filtro dei siti per età / Age-based website filter (ADR-0042)
+
+- Il servizio ha un piccolo **risolutore DNS** che decide sui **nomi dei siti** con le regole del genitore e le liste per categoria scaricate dal server della famiglia (filtri di Bloom, gli stessi del telefono). Le richieste consentite vanno al DNS della rete; i siti bloccati risultano «inesistenti». Ricerca sicura forzata su Google, YouTube, Bing e DuckDuckGo. Il server **non vede la navigazione**: riceve solo il nome di un sito bloccato (al massimo una volta all'ora per sito).
+- **Windows:** il risolutore ascolta su `127.0.0.1` e `::1`; il servizio li imposta come DNS di ogni scheda di rete attiva e rimette quelli di prima quando il filtro si spegne. Criteri di Chrome, Edge, Brave e Firefox contro il DNS cifrato (i browser mostrano «gestito dalla tua organizzazione»).
+- **Linux:** il risolutore ascolta su `127.0.2.53`; una tabella nftables (`inet eduwisp_filtro`, oppure iptables se manca nft) manda lì le richieste DNS che escono dal computer, tranne quelle di root; DNS su IPv6 e DNS su TLS degli altri utenti rifiutati. Criteri gestiti per Chrome, Chromium, Brave ed Edge; per Firefox `/etc/firefox/policies/policies.json` solo se non c'è già.
+- **Mac:** il risolutore ascolta su `127.0.0.1`, impostato come DNS di ogni servizio di rete con `networksetup` (rimesso com'era allo spegnimento); criteri di Firefox nell'app se mancano.
+- Il figlio riceve un avviso a ogni blocco e nella finestra di EduWISP vede i siti bloccati di recente, con «Chiedi» per chiedere al genitore di aprirne uno. Dai 18 anni il filtro si spegne (resta solo se lo sceglie il ragazzo). Protezione `web_filter`: avviso al genitore se il filtro non funziona.
+- Limiti: guarda solo i nomi, non le pagine; un programma che usa un DNS cifrato con indirizzi scritti nel codice lo aggira; se il servizio è fermo, i nomi non si risolvono finché non riparte (il sistema lo riavvia da solo).
+
+*The service runs a small DNS resolver that decides on website names with the parent's rules and per-category Bloom-filter lists from the family server; allowed queries go to the network DNS, blocked names return NXDOMAIN; safe search enforced. Windows: 127.0.0.1/::1 set as DNS on every active adapter (restored when off) plus browser policies against DoH. Linux: listens on 127.0.2.53 with an nftables table redirecting non-root DNS traffic. Mac: networksetup. The child is notified and can ask the parent to open a site from the EduWISP window. Only blocked site names reach the server.*
+
 La posizione non viene raccolta su computer. I dati sono cifrati dal server come per il telefono; qui si conservano solo il token del collegamento (leggibile solo da `SYSTEM`) e il conto del tempo di oggi.
 
 ## Installare / Install
