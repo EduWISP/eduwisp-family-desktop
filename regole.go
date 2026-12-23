@@ -43,6 +43,8 @@ type Regole struct {
 	AggiornamentoAutorizzato string `json:"aggiornamento_autorizzato"`
 	// Ora in cui il genitore vuole il PC spento (RFC 3339); vuota = niente.
 	SpegniAlle string `json:"spegni_alle"`
+	// Filtro web per età (ADR-0042); nil = server senza filtro.
+	FiltroWeb *FiltroWeb `json:"filtro_web"`
 }
 
 // Protetta: le protezioni contro la disinstallazione valgono per i minorenni non «liberati».

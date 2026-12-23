@@ -108,6 +108,12 @@
   <ul id="programmi"></ul>
 </section>
 
+<section class="carta" id="cartaSiti" hidden>
+  <h3>Siti bloccati</h3>
+  <p class="vuoto" style="margin:0">Alcuni siti non si aprono per la tua età o per scelta del genitore. Se te ne serve uno, chiedilo.</p>
+  <ul id="siti"></ul>
+</section>
+
 <p class="nota">La richiesta arriva al genitore nell'app EduWISP Genitore.</p>
 
 <dialog id="dialogo">
@@ -206,6 +212,25 @@ function mostra(r) {
   }
 }
 
+function mostraSiti(r) {
+  const carta = $("cartaSiti"), ul = $("siti");
+  carta.hidden = !r.filtro_web; ul.textContent = "";
+  const siti = r.siti_bloccati || [];
+  if (!siti.length) {
+    const li = document.createElement("li"); li.className = "vuoto"; li.textContent = "Nessun sito bloccato oggi."; ul.appendChild(li);
+  }
+  for (const s of siti) {
+    const li = document.createElement("li");
+    const nome = document.createElement("div"); nome.className = "nome";
+    const b = document.createElement("b"); b.textContent = s.sito; nome.appendChild(b);
+    const c = document.createElement("span"); c.textContent = s.categoria; nome.appendChild(c);
+    li.appendChild(nome);
+    const k = document.createElement("button"); k.className = "chiedi"; k.type = "button"; k.textContent = "Chiedi";
+    k.onclick = () => chiedi({ minuti: 0, sito: s.sito, nota: "" }, k);
+    li.appendChild(k); ul.appendChild(li);
+  }
+}
+
 function apri(p) {
   appScelta = p; sceltaApp = 30;
   $("dTitolo").textContent = p.nome;
@@ -235,7 +260,7 @@ async function chiedi(corpo, bottone) {
 async function aggiorna() {
   try {
     const r = await fetch("riepilogo", { cache: "no-store" });
-    if (r.ok) mostra(await r.json());
+    if (r.ok) { const j = await r.json(); mostra(j); mostraSiti(j); }
     else $("titoloTempo").textContent = "Il servizio EduWISP non risponde";
   } catch { $("titoloTempo").textContent = "Il servizio EduWISP non risponde"; }
 }

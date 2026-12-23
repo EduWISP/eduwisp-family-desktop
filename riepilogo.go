@@ -6,6 +6,7 @@ package main
 import (
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,9 @@ type Riepilogo struct {
 	Collegato  bool                 `json:"collegato"`
 	// Tra meno di 2 minuti il programma in primo piano si ferma: l'icona lo dice con un fumetto.
 	Preavviso *Preavviso `json:"preavviso,omitempty"`
+	// Filtro web (ADR-0042): acceso e ultimi siti bloccati, con il nome della categoria.
+	FiltroWeb    bool           `json:"filtro_web"`
+	SitiBloccati []SitoBloccato `json:"siti_bloccati,omitempty"`
 }
 
 type RiepilogoProgramma struct {
@@ -125,6 +129,8 @@ type Richiesta struct {
 	Pacchetto string `json:"pacchetto"`
 	Nome      string `json:"nome"`
 	Nota      string `json:"nota"`
+	// Sito bloccato dal filtro web che il figlio chiede di aprire (ADR-0042); con Minuti a zero.
+	Sito string `json:"sito,omitempty"`
 }
 
 // MinutiAmmessi: le scelte della finestra; il server ha comunque il suo controllo.
@@ -132,6 +138,10 @@ var MinutiAmmessi = map[int]bool{15: true, 30: true, 60: true, 120: true}
 
 // Valida controlla una richiesta prima di mandarla al genitore.
 func (q *Richiesta) Valida() bool {
+	if q.Sito != "" {
+		n := normalizzaNome(q.Sito)
+		return q.Minuti == 0 && q.Pacchetto == "" && len(q.Nota) <= 200 && len(n) <= 253 && strings.Contains(n, ".") && !strings.ContainsAny(n, " /\\\"<>")
+	}
 	if !MinutiAmmessi[q.Minuti] || len(q.Nota) > 200 || len(q.Pacchetto) > 255 || len(q.Nome) > 100 {
 		return false
 	}

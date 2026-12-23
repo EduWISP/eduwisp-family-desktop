@@ -11,9 +11,10 @@ import (
 // Avvisi decide quando avvisare chi usa il computer: il preavviso di 2 minuti (programma, tempo
 // di oggi, notte) e gli avvisi a 10 e a 5 minuti dalla fine del tempo. Ogni avviso una volta sola.
 type Avvisi struct {
-	giorno    string
-	avvisatoA int64
-	preavvisi map[string]time.Time
+	giorno     string
+	avvisatoA  int64
+	preavvisi  map[string]time.Time
+	ultimoSito string // ora (RFC 3339) dell'ultimo sito bloccato già mostrato
 }
 
 // Prossimo: l'avviso da mostrare adesso per questo riepilogo, se c'è.
@@ -31,6 +32,16 @@ func (a *Avvisi) Prossimo(rp *Riepilogo, adesso time.Time) (titolo, testo string
 			}
 			a.preavvisi[pv.Chiave] = adesso
 			return pv.Titolo, pv.Testo, true
+		}
+	}
+	// Sito bloccato dal filtro web: una volta per blocco, solo se è appena successo.
+	if len(rp.SitiBloccati) > 0 {
+		b := rp.SitiBloccati[0]
+		if t, err := time.Parse(time.RFC3339, b.Il); err == nil && b.Il > a.ultimoSito {
+			a.ultimoSito = b.Il
+			if adesso.Sub(t) < 2*time.Minute {
+				return "Sito bloccato", b.Sito + " (" + b.Categoria + "). Se ti serve, chiedi di aprirlo dalla finestra di EduWISP.", true
+			}
 		}
 	}
 	soglia := int64(0)
