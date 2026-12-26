@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- **Filtro web: pubblicità e tracciamento** (ADR-0042). Categoria **silenziosa**: niente avviso al figlio e niente tentativi al server; se un sito è anche in un'altra categoria vale quella. L'app dichiara al server le `funzioni` che applica (`pubblicita`). / *Silent "ads and tracking" category.*
+
 - **Filtro dei siti per età** (ADR-0042) su Windows, Linux e Mac: risolutore DNS nel servizio con le liste per categoria del server della famiglia, siti consentiti e bloccati dal genitore, ricerca sicura, DNS cifrato dei browser spento; avviso al figlio e «Chiedi» nella finestra di EduWISP; al server solo i siti bloccati; protezione `web_filter`. Provato dal vivo su Linux in uno spazio di rete separato (`ci/prova-filtro-linux.sh`); Windows e Mac compilati, non ancora provati su un computer vero. / *Age-based website filter on Windows, Linux and Mac.*
 
 ### 1.0.0-beta.1\n\n- Prima beta della piattaforma EduWISP. / *First platform beta.*

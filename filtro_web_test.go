@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"math/big"
 	"net"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -230,5 +231,31 @@ func TestAvvisoSitoBloccato(t *testing.T) {
 	}
 	if _, _, ok := a.Prossimo(rp, adesso); ok {
 		t.Error("lo stesso blocco mostrato due volte")
+	}
+}
+
+func TestPubblicitaSilenziosa(t *testing.T) {
+	f, l := filtroDiProva()
+	f.Categorie = []string{"pubblicita", "adulti"}
+	f.Silenziose = []string{"pubblicita"}
+	l["pubblicita"] = bloomDi("adulti.example", "annunci.example")
+	// Un sito anche in un'altra categoria: vale quella, con l'avviso.
+	if d := Decidi("adulti.example", f, l); d.Categoria != "adulti" {
+		t.Errorf("atteso adulti, ottenuto %+v", d)
+	}
+	if d := Decidi("x.annunci.example", f, l); d.Esito != blocca || d.Categoria != "pubblicita" {
+		t.Errorf("pubblicità non bloccata: %+v", d)
+	}
+	segnalati := 0
+	filtro := NuovoFiltro(func(string, string) { segnalati++ })
+	filtro.regole = f
+	filtro.bloccato("annunci.example", "pubblicita")
+	filtro.bloccato("adulti.example", "adulti")
+	time.Sleep(50 * time.Millisecond)
+	if len(filtro.recenti) != 1 || filtro.recenti[0].Sito != "adulti.example" {
+		t.Errorf("la pubblicità non va mostrata al figlio: %+v", filtro.recenti)
+	}
+	if !slices.Contains(funzioniApp, "pubblicita") {
+		t.Error("l'app deve dichiarare il blocco della pubblicità")
 	}
 }
