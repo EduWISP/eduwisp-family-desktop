@@ -49,7 +49,13 @@ type FiltroWeb struct {
 	Liste         map[string]InfoLista `json:"liste"`
 	RicercaSicura []RicercaSicura      `json:"ricerca_sicura"`
 	DohSpento     []string             `json:"doh_spento"`
+	// Silenziose: categorie senza avviso al figlio e senza tentativi al server (la pubblicità).
+	Silenziose []string `json:"silenziose"`
 }
+
+// funzioniApp: funzioni che questa app sa applicare, dichiarate al server con lo stato
+// (ADR-0042). Fuori dai negozi di app il blocco della pubblicità c'è sempre.
+var funzioniApp = []string{"pubblicita"}
 
 const (
 	categoriaDoh      = "doh"
@@ -142,7 +148,20 @@ func Decidi(nome string, f *FiltroWeb, liste map[string]*Bloom) Decisione {
 			return Decisione{Esito: blocca, Categoria: categoriaGenitore}
 		}
 	}
-	for _, c := range append(slices.Clone(f.Categorie), categoriaDoh) {
+	// Le categorie silenziose per ultime: se un sito è anche in un'altra, il figlio lo sa.
+	categorie := slices.Clone(f.Categorie)
+	slices.SortStableFunc(categorie, func(a, b string) int {
+		as, bs := slices.Contains(f.Silenziose, a), slices.Contains(f.Silenziose, b)
+		switch {
+		case as == bs:
+			return 0
+		case as:
+			return 1
+		default:
+			return -1
+		}
+	})
+	for _, c := range append(categorie, categoriaDoh) {
 		b := liste[c]
 		if b == nil {
 			continue
@@ -530,6 +549,12 @@ func chiediA(server string, m []byte, tcp bool) []byte {
 func (f *Filtro) bloccato(sito, categoria string) {
 	if categoria == categoriaDoh {
 		return
+	}
+	f.mu.RLock()
+	silenziosa := f.regole != nil && slices.Contains(f.regole.Silenziose, categoria)
+	f.mu.RUnlock()
+	if silenziosa {
+		return // pubblicità: niente avvisi né tentativi
 	}
 	adesso := time.Now()
 	f.mu.Lock()
