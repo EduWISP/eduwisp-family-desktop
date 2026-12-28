@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Riepilogo: quello che il figlio vede nella finestra dell'icona accanto all'orologio.
@@ -131,6 +132,23 @@ type Richiesta struct {
 	Nota      string `json:"nota"`
 	// Sito bloccato dal filtro web che il figlio chiede di aprire (ADR-0042); con Minuti a zero.
 	Sito string `json:"sito,omitempty"`
+	// Richiesta di aiuto (ADR-0043): va solo ai familiari; con Minuti a zero.
+	Aiuto *RichiestaAiuto `json:"aiuto,omitempty"`
+}
+
+// RichiestaAiuto: «sono in pericolo» (danger) o bullismo (bullying), con testo facoltativo.
+type RichiestaAiuto struct {
+	Tipo     string `json:"tipo"`
+	Testo    string `json:"testo"`
+	Luogo    string `json:"luogo"`
+	DaQuando string `json:"da_quando"`
+}
+
+var luoghiAiuto = map[string]bool{"": true, "scuola": true, "online": true, "fuori": true}
+
+func (a *RichiestaAiuto) valida() bool {
+	return (a.Tipo == "danger" || a.Tipo == "bullying") && luoghiAiuto[a.Luogo] &&
+		utf8.RuneCountInString(a.Testo) <= 2000 && utf8.RuneCountInString(a.DaQuando) <= 100
 }
 
 // MinutiAmmessi: le scelte della finestra; il server ha comunque il suo controllo.
@@ -138,6 +156,9 @@ var MinutiAmmessi = map[int]bool{15: true, 30: true, 60: true, 120: true}
 
 // Valida controlla una richiesta prima di mandarla al genitore.
 func (q *Richiesta) Valida() bool {
+	if q.Aiuto != nil {
+		return q.Minuti == 0 && q.Pacchetto == "" && q.Sito == "" && q.Nota == "" && q.Aiuto.valida()
+	}
 	if q.Sito != "" {
 		n := normalizzaNome(q.Sito)
 		return q.Minuti == 0 && q.Pacchetto == "" && len(q.Nota) <= 200 && len(n) <= 253 && strings.Contains(n, ".") && !strings.ContainsAny(n, " /\\\"<>")

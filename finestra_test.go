@@ -166,3 +166,27 @@ func TestTestoPreavviso(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 }
+
+func TestRichiestaDiAiuto(t *testing.T) {
+	ok := []Richiesta{
+		{Aiuto: &RichiestaAiuto{Tipo: "danger"}},
+		{Aiuto: &RichiestaAiuto{Tipo: "bullying", Testo: "mi prendono in giro", Luogo: "online", DaQuando: "ottobre"}},
+	}
+	for _, q := range ok {
+		if !q.Valida() {
+			t.Errorf("richiesta di aiuto valida rifiutata: %+v", q.Aiuto)
+		}
+	}
+	no := []Richiesta{
+		{Aiuto: &RichiestaAiuto{Tipo: "altro"}},
+		{Aiuto: &RichiestaAiuto{Tipo: "bullying", Luogo: "casa"}},
+		{Aiuto: &RichiestaAiuto{Tipo: "bullying", Testo: strings.Repeat("a", 2001)}},
+		{Minuti: 30, Aiuto: &RichiestaAiuto{Tipo: "danger"}},
+		{Sito: "esempio.it", Aiuto: &RichiestaAiuto{Tipo: "danger"}},
+	}
+	for _, q := range no {
+		if q.Valida() {
+			t.Errorf("richiesta di aiuto non valida accettata: %+v", q)
+		}
+	}
+}

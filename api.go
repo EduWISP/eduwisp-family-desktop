@@ -139,6 +139,11 @@ func (a *Api) SitoBloccato(sito, categoria string) error {
 }
 
 // ChiediSito: il figlio chiede di aprire un sito bloccato; decide il genitore.
+// ChiediAiuto (ADR-0043): la richiesta arriva solo ai familiari, con un avviso prioritario.
+func (a *Api) ChiediAiuto(r RichiestaAiuto) error {
+	return a.chiama(http.MethodPost, "aiuto", r, nil)
+}
+
 func (a *Api) ChiediSito(sito, nota string) error {
 	return a.chiama(http.MethodPost, "filtro-web/richiesta", map[string]string{"sito": sito, "nota": nota}, nil)
 }

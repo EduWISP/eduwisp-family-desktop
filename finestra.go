@@ -85,7 +85,7 @@ func (f *Finestra) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var q Richiesta
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q) != nil || !q.Valida() {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&q) != nil || !q.Valida() {
 			rispondi(w, http.StatusBadRequest, map[string]string{"errore": "Richiesta non valida."})
 			return
 		}
