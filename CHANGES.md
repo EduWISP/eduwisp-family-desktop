@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+## 1.0.0 — 2026-12-28
+
 - «Chiedi aiuto» nella finestra dell'icona (ADR-0043): «Sono in pericolo adesso» e «Qualcuno mi fa del male o mi prende in giro» avvisano solo i genitori; «Voglio parlare con qualcuno» mostra 19696 e 114 senza avvisare nessuno. Serve il server della famiglia con `telefono/aiuto`.
 
 - **Filtro web: pubblicità e tracciamento** (ADR-0042). Categoria **silenziosa**: niente avviso al figlio e niente tentativi al server; se un sito è anche in un'altra categoria vale quella. L'app dichiara al server le `funzioni` che applica (`pubblicita`). / *Silent "ads and tracking" category.*
