@@ -647,6 +647,17 @@ func (s *servizio) chiedi(q *Richiesta) Risposta {
 	if s.conf.Token == "" {
 		return Risposta{Messaggio: "Questo computer non è collegato a un genitore."}
 	}
+	if q.Aiuto != nil {
+		// Niente attesa tra due richieste di aiuto: il server ha il suo limite giornaliero.
+		if err := s.api.ChiediAiuto(*q.Aiuto); err != nil {
+			var e *ErroreApi
+			if errors.As(err, &e) && e.Codice < 500 {
+				return Risposta{Messaggio: e.Messaggio}
+			}
+			return Risposta{Messaggio: "Non c'è rete: il messaggio non è partito. Chiama il 112 o il 19696, oppure cerca un adulto."}
+		}
+		return Risposta{Ok: true, Messaggio: "Fatto: i tuoi genitori hanno ricevuto il messaggio. Se sei in pericolo, chiama il 112."}
+	}
 	if !s.avvisa("chiedi", 15*time.Second) {
 		return Risposta{Messaggio: "Aspetta qualche secondo prima di chiedere di nuovo."}
 	}

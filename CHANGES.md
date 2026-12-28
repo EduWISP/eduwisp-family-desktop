@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- «Chiedi aiuto» nella finestra dell'icona (ADR-0043): «Sono in pericolo adesso» e «Qualcuno mi fa del male o mi prende in giro» avvisano solo i genitori; «Voglio parlare con qualcuno» mostra 19696 e 114 senza avvisare nessuno. Serve il server della famiglia con `telefono/aiuto`.
+
 - **Filtro web: pubblicità e tracciamento** (ADR-0042). Categoria **silenziosa**: niente avviso al figlio e niente tentativi al server; se un sito è anche in un'altra categoria vale quella. L'app dichiara al server le `funzioni` che applica (`pubblicita`). / *Silent "ads and tracking" category.*
 
 - **Filtro dei siti per età** (ADR-0042) su Windows, Linux e Mac: risolutore DNS nel servizio con le liste per categoria del server della famiglia, siti consentiti e bloccati dal genitore, ricerca sicura, DNS cifrato dei browser spento; avviso al figlio e «Chiedi» nella finestra di EduWISP; al server solo i siti bloccati; protezione `web_filter`. Provato dal vivo su Linux in uno spazio di rete separato (`ci/prova-filtro-linux.sh`); Windows e Mac compilati, non ancora provati su un computer vero. / *Age-based website filter on Windows, Linux and Mac.*

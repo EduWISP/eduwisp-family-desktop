@@ -41,6 +41,8 @@
   @media (prefers-color-scheme: dark) { .scelta[aria-pressed="true"] { border-color: var(--verde); background: var(--verde); color: #0F1724; } }
   textarea { width: 100%; resize: none; border: 1.5px solid var(--linea); border-radius: 10px; padding: 9px 11px;
     font: inherit; background: transparent; color: var(--testo); }
+  .bottone.pericolo { background: #B3261E; color: #fff; }
+  #aDaQuando { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 10px; border: 1.5px solid var(--linea); border-radius: 10px; font: inherit; background: transparent; color: var(--testo); }
   textarea:focus, .scelta:focus-visible, .bottone:focus-visible { outline: 2px solid var(--verde); outline-offset: 2px; }
   .bottone { width: 100%; margin-top: 10px; border: 0; border-radius: 10px; padding: 11px; font: inherit; font-weight: 600;
     background: var(--blu); color: #fff; cursor: pointer; }
@@ -95,6 +97,16 @@
   </div>
 </section>
 
+<section class="carta" id="cartaAiuto">
+  <h3>Chiedi aiuto</h3>
+  <div class="aiuto">
+    <button class="bottone pericolo" id="aPericolo">Sono in pericolo adesso</button>
+    <button class="bottone" id="aBullismo">Qualcuno mi fa del male o mi prende in giro</button>
+    <button class="bottone secondario" id="aParlare">Voglio parlare con qualcuno</button>
+  </div>
+  <p class="vuoto" id="aNumeri" hidden style="margin:.5rem 0 0">Telefono Azzurro <b>19696</b> e Emergenza infanzia <b>114</b>: gratis, da qualsiasi telefono. Da qui non avvisiamo nessuno.</p>
+</section>
+
 <section class="carta">
   <h3>Più tempo</h3>
   <p class="vuoto" style="margin:0">Chiedi al genitore qualche minuto in più per oggi.</p>
@@ -124,6 +136,20 @@
   <div class="riga">
     <button class="bottone secondario" id="dAnnulla">Annulla</button>
     <button class="bottone" id="dChiedi">Chiedi</button>
+  </div>
+</dialog>
+
+<dialog id="dialogoAiuto">
+  <h2 id="aTitolo"></h2>
+  <p id="aTesto"></p>
+  <div id="aCampi">
+    <textarea id="aCosa" rows="4" maxlength="2000" placeholder="Cosa succede? (facoltativo)"></textarea>
+    <div class="scelte" id="aDove"></div>
+    <input id="aDaQuando" maxlength="100" placeholder="Da quando? (facoltativo)">
+  </div>
+  <div class="riga">
+    <button class="bottone secondario" id="aAnnulla">Annulla</button>
+    <button class="bottone" id="aInvia">Avvisa i miei genitori</button>
   </div>
 </dialog>
 
@@ -256,6 +282,35 @@ async function chiedi(corpo, bottone) {
     bottone.disabled = false;
   }
 }
+
+// Chiedi aiuto (ADR-0043): va solo ai familiari.
+let tipoAiuto = "", luogoAiuto = "";
+function apriAiuto(tipo) {
+  tipoAiuto = tipo; luogoAiuto = "";
+  const pericolo = tipo === "danger";
+  $("aTitolo").textContent = pericolo ? "Sei in pericolo?" : "Qualcuno ti fa del male?";
+  $("aTesto").textContent = pericolo
+    ? "Se puoi, allontanati e cerca un adulto. Chiama il 112: è gratis e risponde sempre."
+    : "Lo sapranno solo i tuoi genitori. Anche poche parole vanno bene.";
+  $("aCampi").hidden = pericolo;
+  $("aCosa").value = ""; $("aDaQuando").value = "";
+  const dove = $("aDove"); dove.textContent = "";
+  for (const [k, t] of [["scuola", "A scuola"], ["online", "Online"], ["fuori", "Fuori"]]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "scelta"; b.textContent = t; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => { luogoAiuto = luogoAiuto === k ? "" : k; for (const c of dove.children) c.setAttribute("aria-pressed", String(c === b && luogoAiuto === k)); };
+    dove.append(b);
+  }
+  $("dialogoAiuto").showModal();
+}
+$("aPericolo").onclick = () => apriAiuto("danger");
+$("aBullismo").onclick = () => apriAiuto("bullying");
+$("aParlare").onclick = () => { $("aNumeri").hidden = !$("aNumeri").hidden; };
+$("aAnnulla").onclick = () => $("dialogoAiuto").close();
+$("aInvia").onclick = async () => {
+  const aiuto = { tipo: tipoAiuto, testo: tipoAiuto === "danger" ? "" : $("aCosa").value.trim(), luogo: tipoAiuto === "danger" ? "" : luogoAiuto, da_quando: tipoAiuto === "danger" ? "" : $("aDaQuando").value.trim() };
+  if (await chiedi({ minuti: 0, aiuto }, $("aInvia"))) $("dialogoAiuto").close();
+};
 
 async function aggiorna() {
   try {
